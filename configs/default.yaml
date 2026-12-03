@@ -23,7 +23,7 @@ data:
   lr_crop: 32
   augment: true               # h-flip, v-flip, 90-degree rotation (identical on LR/HR)
   effective_batch: 16
-  microbatch: 16              # set from profiling; effective_batch % microbatch == 0
+  microbatch: 16              # T4-profiled 2026-12-03 (D17); effective_batch % microbatch == 0
   num_workers: 4
   use_npy_cache: true
   pilot_num_images: 200       # first N DIV2K train images for the pilot (sorted order)

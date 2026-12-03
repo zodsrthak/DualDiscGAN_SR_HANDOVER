@@ -188,3 +188,12 @@ from seed+3.
 - Microbatch rule (unspecified in the plan): the fastest microbatch whose peak reserved VRAM is
   <= 85% of GPU memory in ALL three arms, judged by the slowest arm. One value for all arms, so the
   arms stay comparable. The effective batch (16) and all hyperparameters are unchanged.
+
+**D17: Microbatch from T4 profiling.**
+- The T4 profile (2026-12-03, `results/phase3/profile_step.json`) measured every arm at microbatch
+  16/8/4/2. All four fit within 85% of GPU memory in every arm; 16 is the fastest (slowest arm,
+  dual, 2.26 it/s; peak reserved 2.77 GB).
+- `data.microbatch = 16`, the same as the config already held, so effective batch 16 is one
+  physical batch with no accumulation. No hyperparameter changed.
+- The earlier CPU timing of the generator is kept as `results/phase2/profile_generator_cpu.json`;
+  `results/phase2/profile_generator.json` now holds the T4 measurement.

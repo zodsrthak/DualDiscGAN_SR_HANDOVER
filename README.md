@@ -145,9 +145,8 @@ DIV2K val (100 images, fp32, locked protocol; results/phase2/):
 - RGB vs BGR (val 0801-0810): RGB is better (PSNR 31.612 vs 31.542, better in 9/10 images), so RGB
   is kept.
 - Parameters: 16,697,987.
-- Peak VRAM at the training crop: **not measured yet**, because there is no GPU here. Run
-  `python scripts/profile_generator.py` on the T4. CPU timing is in
-  `results/phase2/profile_generator.json`.
+- Peak VRAM at the training crop (Tesla T4, `results/phase2/profile_generator.json`), microbatch
+  16: fp16 2.26 GB allocated / 2.47 GB reserved (61.0 samples/s); fp32 4.29 / 4.63 GB.
 
 ## Phase 3: discriminators, losses and training step
 
@@ -201,5 +200,7 @@ CHECK (tests/test_phase3.py; run `python -m pytest -m "not slow"` for the quick 
 | Stage 2 loads the Stage-1 snapshot for every arm | pass |
 | `train.py` kill (SIGKILL) + `--resume` vs uninterrupted (CPU smoke, full-size G) | bit-identical |
 
-Not yet measured: **T4 speed and peak VRAM per arm** (there is no GPU here). All pending GPU work
-is automated in one Colab notebook; see `docs/phase3_status.md` ("How the pending items are run").
+T4 GPU validation (Colab Tesla T4, 2026-12-03): **19/19 checks pass**, including real CUDA fp16
+for 200 steps per arm at full size with no non-finite step. Full step at microbatch 16: baseline
+2.36, spectral_loss 2.41, dual 2.26 it/s; peak about 2.8 GB. `data.microbatch = 16` (D17). Details:
+`docs/phase3_status.md` and `results/gpu_validation_t4/`.
