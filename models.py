@@ -1,4 +1,117 @@
-"""Networks: RRDBNet generator, spatial PatchGAN D_s, spectral D_f.
+"""Networks.
 
-Implemented in Phase 2 (models + losses). Phase 1 only fixes the module layout.
+Phase 2: RRDBNet generator (ESRGAN-style; nb=23, nf=64, gc=32, residual scaling 0.2, no BN,
+LeakyReLU 0.2, two x2 nearest-neighbour + conv upsampling steps). Input and output are RGB in
+[0,1]; there is NO output activation (clamping happens only at evaluation).
+Parameter names follow the official ESRGAN RRDBNet_arch.py so the verified init checkpoint loads
+with strict key and shape checking.
+
+Discriminators (D_s, D_f) are added in a later phase.
 """
+import re
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+
+class ResidualDenseBlock5C(nn.Module):
+    def __init__(self, nf=64, gc=32, res_scale=0.2, slope=0.2):
+        super().__init__()
+        self.conv1 = nn.Conv2d(nf, gc, 3, 1, 1)
+        self.conv2 = nn.Conv2d(nf + gc, gc, 3, 1, 1)
+        self.conv3 = nn.Conv2d(nf + 2 * gc, gc, 3, 1, 1)
+        self.conv4 = nn.Conv2d(nf + 3 * gc, gc, 3, 1, 1)
+        self.conv5 = nn.Conv2d(nf + 4 * gc, nf, 3, 1, 1)
+        self.lrelu = nn.LeakyReLU(slope, inplace=True)
+        self.res_scale = res_scale
+
+    def forward(self, x):
+        x1 = self.lrelu(self.conv1(x))
+        x2 = self.lrelu(self.conv2(torch.cat((x, x1), 1)))
+        x3 = self.lrelu(self.conv3(torch.cat((x, x1, x2), 1)))
+        x4 = self.lrelu(self.conv4(torch.cat((x, x1, x2, x3), 1)))
+        x5 = self.conv5(torch.cat((x, x1, x2, x3, x4), 1))
+        return x5 * self.res_scale + x
+
+
+class RRDB(nn.Module):
+    def __init__(self, nf=64, gc=32, res_scale=0.2, slope=0.2):
+        super().__init__()
+        self.RDB1 = ResidualDenseBlock5C(nf, gc, res_scale, slope)
+        self.RDB2 = ResidualDenseBlock5C(nf, gc, res_scale, slope)
+        self.RDB3 = ResidualDenseBlock5C(nf, gc, res_scale, slope)
+        self.res_scale = res_scale
+
+    def forward(self, x):
+        return self.RDB3(self.RDB2(self.RDB1(x))) * self.res_scale + x
+
+
+class RRDBNet(nn.Module):
+    def __init__(self, in_nc=3, out_nc=3, nf=64, nb=23, gc=32, res_scale=0.2, lrelu_slope=0.2):
+        super().__init__()
+        self.conv_first = nn.Conv2d(in_nc, nf, 3, 1, 1)
+        self.RRDB_trunk = nn.Sequential(*[RRDB(nf, gc, res_scale, lrelu_slope) for _ in range(nb)])
+        self.trunk_conv = nn.Conv2d(nf, nf, 3, 1, 1)
+        self.upconv1 = nn.Conv2d(nf, nf, 3, 1, 1)
+        self.upconv2 = nn.Conv2d(nf, nf, 3, 1, 1)
+        self.HRconv = nn.Conv2d(nf, nf, 3, 1, 1)
+        self.conv_last = nn.Conv2d(nf, out_nc, 3, 1, 1)
+        self.lrelu = nn.LeakyReLU(lrelu_slope, inplace=True)
+
+    def forward(self, x):
+        fea = self.conv_first(x)
+        fea = fea + self.trunk_conv(self.RRDB_trunk(fea))
+        fea = self.lrelu(self.upconv1(F.interpolate(fea, scale_factor=2, mode="nearest")))
+        fea = self.lrelu(self.upconv2(F.interpolate(fea, scale_factor=2, mode="nearest")))
+        return self.conv_last(self.lrelu(self.HRconv(fea)))  # no output activation
+
+
+def build_generator(cfg: dict) -> RRDBNet:
+    g = cfg["generator"]
+    return RRDBNet(g["in_nc"], g["out_nc"], g["nf"], g["nb"], g["gc"], g["res_scale"], g["lrelu_slope"])
+
+
+def count_params(m: nn.Module) -> int:
+    return sum(p.numel() for p in m.parameters())
+
+
+# ----------------------------------------------------------------------------- init checkpoint
+def infer_rrdb_arch(sd: dict) -> dict:
+    """Read nb / nf / gc / in_nc / out_nc from a state dict (independent of our config)."""
+    blocks = {int(m.group(1)) for k in sd if (m := re.match(r"RRDB_trunk\.(\d+)\.", k))}
+    return {"nb": len(blocks),
+            "nf": sd["conv_first.weight"].shape[0],
+            "gc": sd["RRDB_trunk.0.RDB1.conv1.weight"].shape[0],
+            "in_nc": sd["conv_first.weight"].shape[1],
+            "out_nc": sd["conv_last.weight"].shape[0],
+            "has_two_upconvs": "upconv1.weight" in sd and "upconv2.weight" in sd and "upconv3.weight" not in sd}
+
+
+def extract_state_dict(obj) -> dict:
+    """Accept a raw state dict or common wrappers ({'params'}, {'params_ema'}, {'state_dict'}, {'G'})."""
+    if isinstance(obj, dict):
+        for key in ("params", "params_ema", "state_dict", "G"):
+            if key in obj and isinstance(obj[key], dict):
+                return obj[key]
+    return obj
+
+
+def load_verified_init(model: RRDBNet, path: str) -> dict:
+    """Strictly load an RRDB x4 checkpoint. Raises on ANY missing/unexpected key, shape or dtype
+    mismatch, or architecture-hyperparameter mismatch. Returns a verification report."""
+    sd = extract_state_dict(torch.load(path, map_location="cpu", weights_only=True))
+    own = model.state_dict()
+    missing = sorted(set(own) - set(sd))
+    unexpected = sorted(set(sd) - set(own))
+    shape_mismatch = sorted(k for k in set(own) & set(sd) if own[k].shape != sd[k].shape)
+    non_fp32 = sorted(k for k, v in sd.items() if v.dtype != torch.float32)
+    arch = infer_rrdb_arch(sd)
+    report = {"path": path, "num_tensors": len(sd), "num_params": int(sum(v.numel() for v in sd.values())),
+              "missing_keys": missing, "unexpected_keys": unexpected, "shape_mismatches": shape_mismatch,
+              "non_fp32_tensors": non_fp32, "inferred_arch": arch}
+    problems = missing or unexpected or shape_mismatch or non_fp32 or not arch["has_two_upconvs"]
+    if problems:
+        raise RuntimeError(f"init checkpoint does not match RRDBNet: {report}")
+    model.load_state_dict(sd, strict=True)
+    return report

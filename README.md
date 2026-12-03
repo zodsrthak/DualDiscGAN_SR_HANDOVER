@@ -15,11 +15,11 @@ measured.
 ```
 configs/default.yaml     every hyperparameter (single config file)
 data.py                  deterministic paired-crop training loader + whole-image eval datasets
-models.py                RRDBNet G, PatchGAN D_s, spectral D_f            (Phase 2)
+models.py                RRDBNet G (Phase 2) + strict init loader; D_s, D_f (Phase 3)
 losses.py                hinge GAN, L1, VGG-19 conv5_4, spectral_map, L_spec  (Phase 2)
-metrics.py               PSNR/SSIM/LPIPS/RSE/FID                            (later phase)
+metrics.py               PSNR/SSIM (studio Y), LPIPS, RSE/RSE_HF/RSE_bias_HF; Haar/FID later
 train.py                 run dir, config, --resume; Phase 1 --data-check mode
-evaluate.py              evaluation protocol                                (later phase)
+evaluate.py              locked eval protocol; refuses test sets before analysis plan is committed
 utils/color.py           to_vgg, to_lpips, rgb_to_y_studio, rgb_to_y_full
 utils/checkpoint.py      atomic save (temp, fsync, rename), find_latest, resume
 utils/seed.py            seeding + counter-based per-sample RNG
@@ -29,6 +29,10 @@ scripts/stage_data.sh    download + stage DIV2K, BSD100, Urban100, write manifes
 scripts/prepare_benchmarks.py   test-set mod-4 crop + LR generation + report
 scripts/make_manifest.py        data/manifest.csv (path, size, SHA-256)
 scripts/check_alignment.py      alignment figure + shift test
+scripts/fetch_pretrained.sh     download + SHA-256-verify init and external ESRGAN checkpoints
+scripts/verify_init.py          init output alignment (shift test) + colour check + crops
+scripts/profile_generator.py    params + peak VRAM / speed at training crop size
+scripts/write_init_record.py    compiles pretrained/INIT_RECORD.json from measured results
 tests/                   pytest suite
 docs/                    plan, deviations, env records, figures
 ```
@@ -41,6 +45,10 @@ pip install -r requirements.txt
 
 ```bash
 bash scripts/stage_data.sh ./data
+```
+
+```bash
+bash scripts/fetch_pretrained.sh
 ```
 
 Staging downloads about 4.3 GB, takes roughly 8 GB once extracted, and the npy cache adds about
@@ -105,3 +113,32 @@ Results recorded in Phase 1 (CPU container, `docs/env_phase1.json`):
 | Killing a save mid-write | previous checkpoint still loads |
 | Colour endpoints (studio Y 16/235, full Y 0/1) | pass |
 | Staged data | DIV2K 800 + 100, BSD100 100, Urban100 100; 2,200 images in manifest |
+
+## Phase 2: generator and initialization
+
+The init is the official ESRGAN `RRDB_PSNR_x4.pth` (reconstruction-only). It comes from the
+authors' Google Drive and is byte-identical to the HF mirror.
+SHA-256 `f372b59f22929e1bc83fa58d78215c96f976de3b2eaeee736da1b348913da6cc`. It is frozen (read-only)
+and every arm loads this same file. Full record: `pretrained/INIT_RECORD.json`; details and
+unknowns: `docs/deviations.md` D7-D9.
+
+DIV2K val (100 images, fp32, locked protocol; results/phase2/):
+
+| Method | PSNR-Y | SSIM-Y | LPIPS | RSE | RSE_HF | RSE_bias_HF |
+|---|---|---|---|---|---|---|
+| Bicubic (MATLAB-style) | 28.104 | 0.7744 | 0.4098 | 4.795 | 6.229 | -6.229 |
+| Init RRDB_PSNR (RGB) | 30.925 | 0.8486 | 0.2531 | 1.431 | 1.902 | -1.901 |
+
+- The init gains **+2.82 dB** over bicubic: median per image +2.48, minimum +0.72, and 9 of 100
+  images gain less than 1 dB.
+- LPIPS is better than bicubic on 100 of 100 images.
+- Alignment: on 4 val images, PSNR is highest at zero shift among all integer shifts in
+  [-2,2]^2 (by 2.5-9.3 dB).
+- Colour: the per-channel mean difference SR - HR is at most 0.2 grey levels; crops are in
+  `results/phase2/verify_init/crops.png`.
+- RGB vs BGR (val 0801-0810): RGB is better (PSNR 31.612 vs 31.542, better in 9/10 images), so RGB
+  is kept.
+- Parameters: 16,697,987.
+- Peak VRAM at the training crop: **not measured yet**, because there is no GPU here. Run
+  `python scripts/profile_generator.py` on the T4. CPU timing is in
+  `results/phase2/profile_generator.json`.

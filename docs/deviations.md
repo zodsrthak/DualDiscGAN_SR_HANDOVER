@@ -55,3 +55,61 @@ transpose flags.
 Training HR is cropped bottom/right to exactly 4x the provided LR size. All 900 DIV2K images are
 already exact multiples, so this is a no-op, but the code checks it and raises an error on
 inconsistent sizes.
+
+## Phase 2: Generator and initialization
+
+**D7: Init checkpoint = official ESRGAN `RRDB_PSNR_x4.pth` (reconstruction-only), verified.**
+- Source: the ESRGAN authors' Google Drive folder `17VYV_SoZZesU6mbxz2dMAIccSSlqLecY`, linked from
+  `github.com/xinntao/ESRGAN` README (file id `1pJ_T-V1dpb1ewoEra1TGSWl5e6H7M4NN`).
+  SHA-256 `f372b59f22929e1bc83fa58d78215c96f976de3b2eaeee736da1b348913da6cc`, 66,929,193 bytes.
+  The Hugging Face copy `kadirnar/RRDB_PSNR_x4` is byte-identical (same SHA-256). It is used only
+  as a fallback download in `scripts/fetch_pretrained.sh`, which checks the hash.
+- Architecture verified, not assumed:
+  - strict load into `models.RRDBNet`: 702 tensors, 0 missing, 0 unexpected, 0 shape mismatches,
+    all fp32;
+  - read from the weights: nb=23, nf=64, gc=32, 3->3 channels, exactly two upsampling convs;
+  - 16,697,987 parameters;
+  - output is bit-identical (max abs diff 0.0) to the authors' `RRDBNet_arch.py` with the same
+    weights. The residual scale 0.2 and the nearest-neighbour + conv upsampling are therefore the
+    same as the official code.
+- Input range: [0,1]. The official `test.py` divides by 255 and feeds RGB (cv2 BGR read, then
+  `[2,1,0]`).
+- Channel order checked empirically on DIV2K val 0801-0810 (fp32, locked protocol):
+  - RGB: PSNR-Y 31.612, LPIPS 0.2651, RSE_HF 2.256;
+  - BGR: PSNR-Y 31.542, LPIPS 0.2663, RSE_HF 2.268;
+  - RGB was better on PSNR in 9/10 images and on LPIPS in 8/10. **RGB kept.**
+- Training data, from the ESRGAN README: "The RRDB_PSNR PSNR_oriented model trained with DF2K
+  dataset (a merged dataset with DIV2K and Flickr2K)". `models/README.md` states the models were
+  trained with the MATLAB bicubic kernel.
+  **Unknown / not verifiable:**
+  - whether the 100 DIV2K *validation* images were part of "DIV2K" in DF2K. The usual DF2K is
+    DIV2K train (800) + Flickr2K (2650), but the README does not say;
+  - whether BSD100 or Urban100 images were used in any way; nothing indicates it, but it cannot be
+    verified;
+  - training crop size, iterations and seed.
+  **Consequence:** DIV2K-val numbers for the *init* may be optimistic if DIV2K val was seen.
+  This affects all arms equally, because every arm starts from the same frozen checkpoint.
+  Our own fine-tuning uses DIV2K train only.
+- OST is not mentioned for the PSNR model (the ESRGAN paper's perceptual models reportedly add
+  OST). The init is reconstruction-only, never the GAN-trained ESRGAN.
+- Frozen: the file is read-only (chmod 444) and the config pins its path and hash. Every arm loads
+  this same file. The fallback L1 training (plan step 5) was **not needed**.
+
+**D8: External GAN baseline = official `RRDB_ESRGAN_x4.pth` (evaluation row only).**
+Same Google Drive folder (file id `1TPrz5QKd8DHHt1k8SRtm6tMiPjz_Qene`). SHA-256
+`65fece06e1ccb48853242aa972bdf00ad07a7dd8938d2dcbdf4221b59f6372ce`, byte-identical to
+`kadirnar/RRDB_ESRGAN_x4`. Externally trained (DF2K + OST per the paper; possibly different
+degradation and training details). It is never used as an initialization.
+
+**D9: Evaluation protocol details where the plan is silent.**
+- Whole-image inference, no tiling, fp32 with TF32 disabled on CUDA.
+- LPIPS uses the same 4-px border shave as PSNR/SSIM/RSE, for one consistent evaluated region.
+  lpips 0.1.4, AlexNet, version 0.1 linear weights.
+- Studio-range Y is not rounded to integers before PSNR/SSIM (BasicSR convention).
+- SSIM: 11x11 Gaussian (sigma 1.5), K1 0.01, K2 0.03, valid filtering, L = 255.
+- Hann windows are symmetric (`np.hanning`) in RSE, matching the "symmetric Hann" of spectral_map.
+- Empty radial bins are NaN and skipped (`nanmean`). SR and HR always have the same shape, so the
+  same bins are skipped for both. At eval sizes (>= 312 px after the shave) no bin is empty.
+- "Bicubic" baseline = MATLAB-style bicubic x4 upsampling (`utils/imresize.py`).
+- `evaluate.py` refuses BSD100/Urban100 unless `docs/analysis_plan.md` is committed and
+  `--test-set-ok` is passed.

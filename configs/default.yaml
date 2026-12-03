@@ -36,8 +36,9 @@ generator:                    # RRDBNet (ESRGAN-style), no BN
   gc: 32
   res_scale: 0.2
   lrelu_slope: 0.2
-  init_checkpoint: null       # verified PSNR-oriented RRDB x4 checkpoint (never GAN-trained)
-  init_input_order: RGB       # RGB or BGR, decided by the verification on DIV2K val
+  init_checkpoint: ./pretrained/init/RRDB_PSNR_x4.pth   # FROZEN; sha256 f372b59f22929e1bc83fa58d78215c96f976de3b2eaeee736da1b348913da6cc
+  init_input_order: RGB       # verified on DIV2K val (RGB > BGR), see pretrained/INIT_RECORD.json
+  external_esrgan: ./pretrained/external/RRDB_ESRGAN_x4.pth   # GAN-trained, evaluation row ONLY, never an init
 
 disc_spatial:                 # RGB PatchGAN on 128x128 crops
   channels: [64, 128, 256, 512]
