@@ -37,6 +37,7 @@ generator:                    # RRDBNet (ESRGAN-style), no BN
   res_scale: 0.2
   lrelu_slope: 0.2
   init_checkpoint: ./pretrained/init/RRDB_PSNR_x4.pth   # FROZEN; sha256 f372b59f22929e1bc83fa58d78215c96f976de3b2eaeee736da1b348913da6cc
+  init_sha256: f372b59f22929e1bc83fa58d78215c96f976de3b2eaeee736da1b348913da6cc
   init_input_order: RGB       # verified on DIV2K val (RGB > BGR), see pretrained/INIT_RECORD.json
   external_esrgan: ./pretrained/external/RRDB_ESRGAN_x4.pth   # GAN-trained, evaluation row ONLY, never an init
 
@@ -60,7 +61,7 @@ spectral_map:
   sigma_floor: 1.0e-6
   stats_num_crops: 2000       # fixed-seed 128x128 HR TRAIN crops for frozen mu/sigma
   stats_seed: 12345
-  stats_file: ./runs/spectral_stats.json
+  stats_file: ./configs/spectral_stats.json   # frozen; committed
 
 loss:
   w_l1: 0.01
@@ -78,7 +79,8 @@ optim:
   lr_ds: 1.0e-4
   lr_df: 5.0e-5
   grad_clip_g: 10.0
-  amp: true                   # fp16 autocast; FFT always fp32 with autocast disabled
+  amp: true                   # fp16 autocast on CUDA; FFT always fp32 with autocast disabled
+  amp_cpu: false              # tests only: also use fp16 autocast + GradScaler on CPU
   ema: false
 
 train:
@@ -87,7 +89,8 @@ train:
   lr_milestones_frac: [0.5, 0.75]   # Stage 2 only, x0.5 for every optimizer
   lr_gamma: 0.5
   ckpt_every: 1000            # atomic save
-  val_every: 2000             # DIV2K val, monitoring only
+  val_every: 2000             # DIV2K val, monitoring only (0 disables)
+  val_limit: null             # null = all 100 DIV2K val images
   log_every: 100
   fallback_l1_iters: 30000    # only if no verifiable PSNR RRDB checkpoint
 

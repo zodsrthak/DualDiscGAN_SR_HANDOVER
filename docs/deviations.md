@@ -113,3 +113,64 @@ degradation and training details). It is never used as an initialization.
 - "Bicubic" baseline = MATLAB-style bicubic x4 upsampling (`utils/imresize.py`).
 - `evaluate.py` refuses BSD100/Urban100 unless `docs/analysis_plan.md` is committed and
   `--test-set-ok` is passed.
+
+## Phase 3: Discriminators, losses and training step
+
+**D10: Spectral-norm power iteration runs exactly once per training iteration.**
+PyTorch's `spectral_norm` updates its (u, v) estimate on every train-mode forward. With gradient
+accumulation that would make the number of updates, and so sigma and the D outputs, depend on the
+microbatch size. With 4 microbatches D_s would get 8 updates per iteration instead of 2; this was
+measured as a test failure. So at the start of each D phase, `trainer.sn_power_iteration` advances
+every SN layer of D_s and D_f by exactly one power iteration and switches them to eval mode. All
+D-phase and G-phase forwards of that iteration then use the same sigma, and gradients still flow
+through sigma = u^T W v. Tests confirm one update per iteration, and microbatch 1 vs 4 give
+gradients equal up to float32 summation order (about 4e-5 relative).
+
+**D11: On an all-zero image the spectral path gives a finite but exactly ZERO gradient.**
+This follows from the specified transform. With m = sqrt(re^2 + im^2 + 1e-12), dm/dre = re/m = 0
+when F = 0. The epsilon inside the sqrt keeps it finite, which the plan requires and the tests
+check. A near-zero image (1e-3 x noise) already gets a non-zero gradient. No change to the locked
+design.
+
+**D12: Discriminator and statistics details where the plan leaves a choice.**
+- D_s: padding 1 on the 4x4/s2 convs and on the 3x3 logit conv, so a 128x128 input gives 8x8
+  patch logits. 2,761,153 parameters.
+- D_f: 5 conv layers (channels 64-128-256-256-512, k3 s2 p1), global average pool, then a linear
+  layer to 1 logit. The linear layer also has spectral norm, for consistency. 2,140,417
+  parameters.
+- spectral_map: symmetric Hann (`torch.hann_window(periodic=False)`), the same window family as
+  the RSE metric.
+- Spectral stats:
+  - 2,000 crops; crop i takes its image index and HR origin from `rng(12345, i)`; any HR position,
+    all 800 DIV2K train images, no augmentation;
+  - mu / sigma are the mean / std over all crops and all 128x128 bins, in float64;
+  - result: mu = 0.974338, sigma = 0.861529;
+  - crop-list SHA-256 `b022d424...`, content hash `f9528b4c...`; file `configs/spectral_stats.json`;
+  - figure: `docs/figures/spectral_stats.png`;
+  - D_f and L_spec refuse to run if the stored hash does not match.
+
+**D13: Module initialisation seeds.**
+G, D_s and D_f are each built under their own seed (seed+1, +2, +3). So D_s starts identically in
+every arm whether or not D_f exists. In Stage 2, G and D_s come from the snapshot and D_f starts
+from seed+3.
+
+**D14: AMP handling.**
+- Loss arithmetic is in float32: hinge, L1, the VGG feature distance and the spectral terms are cast
+  with `.float()`.
+- The HR branches of VGG and L_spec run under `no_grad`.
+- A G step skipped by GradScaler (gradient overflow) is counted in the log (`skipped_g_steps`).
+- Any non-finite loss or logit stops training and writes `nonfinite_dump.pt`.
+- 200 fp16 steps per arm ran with no non-finite loss (CPU fp16 emulation; the test is marked
+  `slow`).
+
+**D15: Stage 2 schedule details.**
+- Data continues at global iteration = Stage-1 iterations + Stage-2 iteration, identical in every
+  arm.
+- LR milestones fall at stage iterations round(0.5 T2) and round(0.75 T2). They apply to every
+  optimizer present, and the LR is set from the iteration index, so there is no scheduler state to
+  resume.
+- Ramp = min(1, i / 2000), with i the 0-based Stage-2 iteration, so the spectral term is exactly 0
+  at i = 0.
+- Resume reloads G, D_s, D_f, all optimizers and scalers, and truncates the logs to the checkpoint.
+  A real SIGKILL + `--resume` gave bit-identical weights and optimizer states compared with an
+  uninterrupted run (CPU, deterministic).

@@ -6,13 +6,17 @@ LeakyReLU 0.2, two x2 nearest-neighbour + conv upsampling steps). Input and outp
 Parameter names follow the official ESRGAN RRDBNet_arch.py so the verified init checkpoint loads
 with strict key and shape checking.
 
-Discriminators (D_s, D_f) are added in a later phase.
+Phase 3: spatial PatchGAN D_s and spectral D_f (spectral_map -> CNN -> one logit per image),
+both with spectral norm, LeakyReLU(0.2), no batch norm.
 """
 import re
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.nn.utils.parametrizations import spectral_norm
+
+from losses import spectral_map
 
 
 class ResidualDenseBlock5C(nn.Module):
@@ -70,6 +74,60 @@ class RRDBNet(nn.Module):
 def build_generator(cfg: dict) -> RRDBNet:
     g = cfg["generator"]
     return RRDBNet(g["in_nc"], g["out_nc"], g["nf"], g["nb"], g["gc"], g["res_scale"], g["lrelu_slope"])
+
+
+class PatchDiscriminator(nn.Module):
+    """D_s: RGB PatchGAN. 4x4 stride-2 convs 3->64->128->256->512 (+ LReLU 0.2), then a 3x3
+    stride-1 conv to one logit per patch. Spectral norm on every conv. 128x128 -> (B,1,8,8)."""
+
+    def __init__(self, channels=(64, 128, 256, 512), kernel=4, stride=2, logit_kernel=3,
+                 use_sn=True, slope=0.2, in_nc=3):
+        super().__init__()
+        sn = spectral_norm if use_sn else (lambda m: m)
+        layers, c_in = [], in_nc
+        for c in channels:
+            layers += [sn(nn.Conv2d(c_in, c, kernel, stride, (kernel - stride) // 2 + (kernel - stride) % 2)),
+                       nn.LeakyReLU(slope, inplace=True)]
+            c_in = c
+        layers.append(sn(nn.Conv2d(c_in, 1, logit_kernel, 1, logit_kernel // 2)))
+        self.net = nn.Sequential(*layers)
+
+    def forward(self, x):
+        return self.net(x)
+
+
+class SpectralDiscriminator(nn.Module):
+    """D_f: spectral_map(rgb) (fp32 FFT, autocast disabled) -> N x [conv k3 s2, SN, LReLU 0.2]
+    -> global average pool -> linear (SN) -> one logit per image, shape (B,)."""
+
+    def __init__(self, mu: float, sigma: float, channels=(64, 128, 256, 256, 512), kernel=3,
+                 stride=2, use_sn=True, slope=0.2):
+        super().__init__()
+        sn = spectral_norm if use_sn else (lambda m: m)
+        self.mu, self.sigma = float(mu), float(sigma)
+        layers, c_in = [], 1
+        for c in channels:
+            layers += [sn(nn.Conv2d(c_in, c, kernel, stride, kernel // 2)), nn.LeakyReLU(slope, inplace=True)]
+            c_in = c
+        self.cnn = nn.Sequential(*layers)
+        self.fc = sn(nn.Linear(c_in, 1))
+
+    def forward(self, rgb):
+        s = spectral_map(rgb, self.mu, self.sigma)          # (B,1,H,W) float32
+        h = self.cnn(s)                                      # may run under autocast
+        return self.fc(h.mean(dim=(-2, -1))).squeeze(-1)
+
+
+def build_disc_spatial(cfg: dict) -> PatchDiscriminator:
+    d = cfg["disc_spatial"]
+    return PatchDiscriminator(tuple(d["channels"]), d["kernel"], d["stride"], d["logit_kernel"],
+                              d["spectral_norm"], d["lrelu_slope"])
+
+
+def build_disc_spectral(cfg: dict, mu: float, sigma: float) -> SpectralDiscriminator:
+    d = cfg["disc_spectral"]
+    return SpectralDiscriminator(mu, sigma, tuple(d["channels"]), d["kernel"], d["stride"],
+                                 d["spectral_norm"], d["lrelu_slope"])
 
 
 def count_params(m: nn.Module) -> int:

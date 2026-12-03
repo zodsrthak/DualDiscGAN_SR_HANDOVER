@@ -15,10 +15,11 @@ measured.
 ```
 configs/default.yaml     every hyperparameter (single config file)
 data.py                  deterministic paired-crop training loader + whole-image eval datasets
-models.py                RRDBNet G (Phase 2) + strict init loader; D_s, D_f (Phase 3)
-losses.py                hinge GAN, L1, VGG-19 conv5_4, spectral_map, L_spec  (Phase 2)
+models.py                RRDBNet G + strict init loader; PatchGAN D_s; spectral D_f
+losses.py                spectral_map (shared), hinge D/G, L1, VGG-19 conv5_4, L_spec
+trainer.py               Trainer: per-arm components, D phase / G phase step, microbatches, AMP
 metrics.py               PSNR/SSIM (studio Y), LPIPS, RSE/RSE_HF/RSE_bias_HF; Haar/FID later
-train.py                 run dir, config, --resume; Phase 1 --data-check mode
+train.py                 Stage 1 / Stage 2 (--arm) loop, --resume, logs, val monitoring, final.pt
 evaluate.py              locked eval protocol; refuses test sets before analysis plan is committed
 utils/color.py           to_vgg, to_lpips, rgb_to_y_studio, rgb_to_y_full
 utils/checkpoint.py      atomic save (temp, fsync, rename), find_latest, resume
@@ -33,6 +34,8 @@ scripts/fetch_pretrained.sh     download + SHA-256-verify init and external ESRG
 scripts/verify_init.py          init output alignment (shift test) + colour check + crops
 scripts/profile_generator.py    params + peak VRAM / speed at training crop size
 scripts/write_init_record.py    compiles pretrained/INIT_RECORD.json from measured results
+scripts/compute_spectral_stats.py  frozen mu/sigma for spectral_map + radial-profile figure
+scripts/profile_step.py         full-step speed / peak VRAM per arm, recommends the microbatch
 tests/                   pytest suite
 docs/                    plan, deviations, env records, figures
 ```
@@ -142,3 +145,58 @@ DIV2K val (100 images, fp32, locked protocol; results/phase2/):
 - Peak VRAM at the training crop: **not measured yet**, because there is no GPU here. Run
   `python scripts/profile_generator.py` on the T4. CPU timing is in
   `results/phase2/profile_generator.json`.
+
+## Phase 3: discriminators, losses and training step
+
+The pieces:
+- **Spectral map:** `losses.spectral_map` is the single shared transform. The FFT always runs in
+  fp32 with autocast disabled, and epsilon sits inside the sqrt.
+- **Frozen statistics:** mu = 0.974338 and sigma = 0.861529, from 2,000 fixed-seed DIV2K-train
+  crops, saved in `configs/spectral_stats.json` with the seed and hashes. All values are finite, the
+  normalised map has mean 0 and std 1, and the across-crop std in the HF region is >= 0.31 per
+  frequency pixel. Figure: `docs/figures/spectral_stats.png`.
+- **Discriminators:** D_s is a PatchGAN (8x8 logits per 128x128 crop, 2.76M params). D_f is
+  spectral_map, then 5 x [conv k3 s2, SN, LReLU], then GAP, then a linear layer (2.14M params).
+- **Losses:** hinge for D and G, L1, VGG-19 conv5_4 before the ReLU (L1 distance), and L_spec.
+- **Trainer:** the D phase (one step for D_s, plus D_f in the dual arm), then the G phase with D
+  frozen, GradScaler unscale_, grad-norm clipping at 10, and one G step. Microbatches accumulate,
+  and each arm builds only its own parts.
+
+Commands:
+
+```bash
+python scripts/compute_spectral_stats.py
+```
+
+```bash
+python scripts/profile_step.py          # on the T4: choose data.microbatch
+```
+
+```bash
+python train.py --stage 1 --run-dir runs/stage1
+```
+
+```bash
+python train.py --stage 2 --arm dual --snapshot runs/stage1/final.pt --run-dir runs/s2_dual
+```
+
+Add `--resume` to continue after a disconnect.
+
+CHECK (tests/test_phase3.py; run `python -m pytest -m "not slow"` for the quick suite):
+
+| Check | Result |
+|---|---|
+| Hinge: D(real=+2, fake=-2) = 0; real = fake = 0 gives 2; G = -mean(D) | pass |
+| Baseline builds no D_f, loads no spectral stats, never calls spectral_map (monkeypatched to raise) | pass |
+| dual / spectral_loss with lambda = 0 give G gradients bit-identical to the baseline | pass |
+| Non-zero lambda changes the G gradients (the term reaches G) | pass |
+| Gradients reach SR through D_f and L_spec; finite on an all-zero image (exactly zero there, see D11) | pass |
+| Sinusoid (u=10, v=5 cycles) peaks at the expected shifted FFT bin, Hermitian-symmetric | pass |
+| 200 fp16 steps per arm, no non-finite loss (`slow`) | pass |
+| Microbatch 1 vs 4 give the same gradients; exactly one SN power iteration per step | pass |
+| Ramp 0 -> lambda over 2k iterations; LR x0.5 at 50% and 75% for every optimizer; Stage 1 constant | pass |
+| Stage 2 loads the Stage-1 snapshot for every arm | pass |
+| `train.py` kill (SIGKILL) + `--resume` vs uninterrupted (CPU smoke, full-size G) | bit-identical |
+
+Not yet measured: **T4 speed and peak VRAM per arm** (there is no GPU here). Run
+`scripts/profile_step.py` on the T4 and set `data.microbatch` to the recommended value.
