@@ -197,3 +197,21 @@ from seed+3.
   physical batch with no accumulation. No hyperparameter changed.
 - The earlier CPU timing of the generator is kept as `results/phase2/profile_generator_cpu.json`;
   `results/phase2/profile_generator.json` now holds the T4 measurement.
+
+**D18: Phase 2 completion audit (full DIV2K val, reproducible).**
+- The RGB-vs-BGR check was first done on 10 val images (D7) and the alignment/colour check on 4. Both
+  were re-run on all 100 val images with resumable, logged runs (`scripts/run_phase2_audit.sh`;
+  `run.json` holds the command, config + SHA-256, checkpoint SHA-256, git commit; `dataset_manifest.csv`
+  holds the HR/LR SHA-256 of every image, all matching `data/manifest.csv`).
+- RGB vs BGR (100 images): PSNR-Y 30.9245 vs 30.8804 (RGB better on 90/100), SSIM-Y better on 91/100,
+  LPIPS better on 76/100. **RGB stays.** BGR was better on PSNR for 10 images (0810, 0835, 0841, 0855,
+  0856, 0857, 0875, 0892, 0896, 0898; largest BGR advantage 0.056 dB).
+- Reproducibility: the new bicubic, init-RGB and BGR per-image values are identical (every stored digit)
+  to the earlier Phase 2 runs.
+- Interruption: the BGR run was stopped by a time limit after 87 images and resumed; only the remaining
+  13 were computed (two starts recorded in its `run.json`).
+- Alignment/colour thresholds were fixed before the run: best shift (0,0) on every image, |channel mean
+  diff| <= 2 grey levels, chroma ratio init/HR >= 0.9.
+- SR images (about 540 MB) are not committed; their pixel SHA-256 is in each `per_image.csv`.
+- Visual inspection of the 100-image contact sheets needs the user's sign-off
+  (`results/phase2/audit/visual_inspection.md`); until then Phase 2 is NOT COMPLETE.

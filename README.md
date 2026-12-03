@@ -142,8 +142,10 @@ DIV2K val (100 images, fp32, locked protocol; results/phase2/):
   [-2,2]^2 (by 2.5-9.3 dB).
 - Colour: the per-channel mean difference SR - HR is at most 0.2 grey levels; crops are in
   `results/phase2/verify_init/crops.png`.
-- RGB vs BGR (val 0801-0810): RGB is better (PSNR 31.612 vs 31.542, better in 9/10 images), so RGB
-  is kept.
+- RGB vs BGR (all 100 val images): RGB is better (PSNR 30.925 vs 30.880, better on 90/100), so RGB
+  is kept (D18).
+- Phase 2 completion audit: `docs/phase2_audit.md` (generated from the evidence by
+  `scripts/phase2_audit_report.py`).
 - Parameters: 16,697,987.
 - Peak VRAM at the training crop (Tesla T4, `results/phase2/profile_generator.json`), microbatch
   16: fp16 2.26 GB allocated / 2.47 GB reserved (61.0 samples/s); fp32 4.29 / 4.63 GB.
