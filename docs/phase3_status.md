@@ -35,4 +35,18 @@ Arm audit (Stage 2, 4 iterations each from the SAME Stage-1 snapshot `85a51126â€
 4. Set `data.microbatch` in `configs/default.yaml` from the T4 result, log it in
    `docs/deviations.md`, and commit.
 
-Commands: `notebooks/phase3_gpu_colab.ipynb`.
+## How the pending items are run (automated)
+
+One Colab notebook runs items 1-3 plus the Phase 2 VRAM profile end to end and writes a
+PASS / FAIL / NOT RUN report:
+
+```bash
+python scripts/build_colab_bundle.py
+```
+
+This writes `dist/DualDiscGAN_SR_code.zip` (git archive of HEAD, commit id in the zip comment) and
+`dist/DualDiscGAN_SR_gpu_validation.ipynb` (source: `notebooks/gpu_validation_colab.py`, with the
+expected commit embedded). Upload the ZIP to `MyDrive/DualDiscGAN_SR/`, open the notebook in Colab,
+select a T4 GPU and choose Run all. Results go to `MyDrive/DualDiscGAN_SR/gpu_validation/<UTC time>/`.
+Item 4 is done here after the report comes back; Phase 3 is marked complete only if every check is
+PASS.

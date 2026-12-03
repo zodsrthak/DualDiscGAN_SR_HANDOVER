@@ -10,10 +10,16 @@ get() {  # get DEST SHA256 GDRIVE_ID HF_REPO FILE
   mkdir -p "$(dirname "$dest")"
   if [[ -f "$dest" ]] && echo "$sha  $dest" | sha256sum -c --status; then echo "[ok  ] $dest"; return; fi
   rm -f "$dest"
-  curl -fsSL -o "$dest" "https://drive.usercontent.google.com/download?id=$gid&export=download&confirm=t" \
-    || curl -fsSL -o "$dest" "https://huggingface.co/$hf/resolve/main/$file"
-  echo "$sha  $dest" | sha256sum -c - || { echo "HASH MISMATCH: $dest" >&2; rm -f "$dest"; exit 1; }
-  chmod 444 "$dest"
+  local url
+  for url in "https://drive.usercontent.google.com/download?id=$gid&export=download&confirm=t" \
+             "https://huggingface.co/$hf/resolve/main/$file"; do
+    if curl -fsSL --retry 3 -o "$dest" "$url" && echo "$sha  $dest" | sha256sum -c --status; then
+      chmod 444 "$dest"; echo "[ok  ] $dest  (from ${url%%\?*})"; return
+    fi
+    echo "[warn] $dest: download failed or SHA-256 mismatch from ${url%%\?*}; trying next source" >&2
+    rm -f "$dest"
+  done
+  echo "HASH MISMATCH / DOWNLOAD FAILED for $dest from every source" >&2; exit 1
 }
 get pretrained/init/RRDB_PSNR_x4.pth \
     f372b59f22929e1bc83fa58d78215c96f976de3b2eaeee736da1b348913da6cc \

@@ -10,6 +10,7 @@ Output: results/phase3/profile_step.json (+ printed table). Must be run on the t
 CPU numbers are not meaningful for choosing the microbatch.
 """
 import argparse
+import gc
 import json
 import os
 import sys
@@ -58,39 +59,58 @@ def main():
     ap.add_argument("--warmup", type=int, default=3)
     ap.add_argument("--vram-frac", type=float, default=0.85)
     ap.add_argument("--out", default="results/phase3/profile_step.json")
+    ap.add_argument("--require-cuda", action="store_true",
+                    help="exit with code 2 instead of falling back to CPU (GPU validation)")
     a = ap.parse_args()
     cfg = load_config(a.config)
-    vgg = VGGLoss()
     dev = "cuda" if torch.cuda.is_available() else "cpu"
+    if a.require_cuda and dev != "cuda":
+        print("ERROR: CUDA not available; refusing to produce CPU numbers (--require-cuda)", file=sys.stderr)
+        sys.exit(2)
+    vgg = VGGLoss()
     total_gb = torch.cuda.get_device_properties(0).total_memory / 1e9 if dev == "cuda" else None
-    runs = []
+    rec = {"device": dev, "gpu": torch.cuda.get_device_name(0) if dev == "cuda" else None,
+           "gpu_total_GB": total_gb, "effective_batch": cfg["data"]["effective_batch"], "runs": [],
+           "complete": False, "recommended_microbatch": None, "env": env_info()}
+    os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
+
+    def save():  # written after every run, so a crash keeps the finished measurements
+        with open(a.out, "w") as f:
+            json.dump(rec, f, indent=2)
+
+    errors = 0
     for mb in a.microbatches:
         for arm in ARMS:
             try:
                 r = profile(cfg, arm, mb, a.iters, a.warmup, vgg)
             except torch.OutOfMemoryError:
                 r = {"arm": arm, "microbatch": mb, "oom": True}
+            except Exception as e:  # recorded, never silently skipped
+                r = {"arm": arm, "microbatch": mb, "error": f"{type(e).__name__}: {e}"}
+                errors += 1
+            gc.collect()
+            if dev == "cuda":
                 torch.cuda.empty_cache()
-            runs.append(r)
-            print(json.dumps(r))
-    rec = {"device": dev, "gpu": torch.cuda.get_device_name(0) if dev == "cuda" else None,
-           "gpu_total_GB": total_gb, "effective_batch": cfg["data"]["effective_batch"], "runs": runs,
-           "env": env_info()}
+            rec["runs"].append(r)
+            print(json.dumps(r), flush=True)
+            save()
+    rec["num_errors"] = errors
     if dev == "cuda":
         ok = {}
         for mb in a.microbatches:
-            rs = [r for r in runs if r["microbatch"] == mb]
-            if all(not r.get("oom") and r["peak_reserved_GB"] <= a.vram_frac * total_gb for r in rs):
+            rs = [r for r in rec["runs"] if r["microbatch"] == mb]
+            if len(rs) == len(ARMS) and all("sec_per_iter" in r and r["peak_reserved_GB"] <= a.vram_frac * total_gb
+                                            for r in rs):
                 ok[mb] = max(r["sec_per_iter"] for r in rs)  # slowest arm decides
+        rec["fitting_microbatches"] = sorted(ok)
         rec["recommended_microbatch"] = min(ok, key=ok.get) if ok else None
         rec["rule"] = f"fastest microbatch whose peak reserved <= {a.vram_frac} x GPU memory in ALL arms"
         print("recommended microbatch:", rec["recommended_microbatch"])
     else:
-        rec["recommended_microbatch"] = None
         rec["note"] = "CPU smoke run only; profile on the T4 to choose the microbatch."
-    os.makedirs(os.path.dirname(a.out), exist_ok=True)
-    with open(a.out, "w") as f:
-        json.dump(rec, f, indent=2)
+    rec["complete"] = True
+    save()
+    sys.exit(1 if errors or (dev == "cuda" and rec["recommended_microbatch"] is None) else 0)
 
 
 if __name__ == "__main__":

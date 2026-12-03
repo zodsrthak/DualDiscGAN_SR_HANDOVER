@@ -174,3 +174,17 @@ from seed+3.
 - Resume reloads G, D_s, D_f, all optimizers and scalers, and truncates the logs to the checkpoint.
   A real SIGKILL + `--resume` gave bit-identical weights and optimizer states compared with an
   uninterrupted run (CPU, deterministic).
+
+**D16: GPU validation automation (no design change).**
+- `notebooks/gpu_validation_colab.py` (built into a Colab notebook by
+  `scripts/build_colab_bundle.py`) runs every pending GPU item in order and stops safely if there is
+  no CUDA GPU or the GPU is not a T4.
+- `profile_generator.py` and `profile_step.py` have `--require-cuda` (exit 2 instead of a CPU
+  fallback), save their JSON after every run and record non-OOM errors instead of losing the run.
+- `gpu_check.py` records every check (a crash is a FAIL with its traceback), saves after each check,
+  and marks results `valid_gpu_result` only on CUDA. Its `--cpu-dry-run` is a code-path test only.
+- `fetch_pretrained.sh` now falls back to the HF mirror on a download error OR a SHA-256 mismatch;
+  the pinned hashes are unchanged, so only byte-identical files are accepted.
+- Microbatch rule (unspecified in the plan): the fastest microbatch whose peak reserved VRAM is
+  <= 85% of GPU memory in ALL three arms, judged by the slowest arm. One value for all arms, so the
+  arms stay comparable. The effective batch (16) and all hyperparameters are unchanged.

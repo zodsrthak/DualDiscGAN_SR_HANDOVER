@@ -8,6 +8,7 @@ On CPU only time is measured (VRAM is reported as null). The real numbers MUST c
 T4 run. The full per-arm profile (G + D_s + D_f + VGG) is done in the pilot.
 """
 import argparse
+import gc
 import json
 import os
 import sys
@@ -54,26 +55,47 @@ def main():
     ap.add_argument("--out", default="results/phase2/profile_generator.json")
     ap.add_argument("--microbatches", type=int, nargs="+", default=[1, 2, 4, 8, 16])
     ap.add_argument("--iters", type=int, default=10)
+    ap.add_argument("--require-cuda", action="store_true",
+                    help="exit with code 2 instead of falling back to CPU (GPU validation)")
     a = ap.parse_args()
     cfg = load_config(a.config)
+    if a.require_cuda and not torch.cuda.is_available():
+        print("ERROR: CUDA not available; refusing to produce CPU numbers (--require-cuda)", file=sys.stderr)
+        sys.exit(2)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     g = build_generator(cfg).to(device).train()
     opt = torch.optim.Adam(g.parameters(), lr=1e-4, betas=tuple(cfg["optim"]["betas"]))
-    res = {"device": device, "num_params": count_params(g), "lr_crop": 32, "hr_crop": 128, "runs": [],
-           "env": env_info()}
+    res = {"device": device, "gpu": torch.cuda.get_device_name(0) if device == "cuda" else None,
+           "num_params": count_params(g), "lr_crop": 32, "hr_crop": 128, "runs": [],
+           "complete": False, "env": env_info()}
+    os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
+
+    def save():  # written after every run, so a crash keeps the finished measurements
+        with open(a.out, "w") as f:
+            json.dump(res, f, indent=2)
+
+    errors = 0
     for amp in ([True, False] if device == "cuda" else [False]):
         for mb in a.microbatches:
             try:
                 r = run(g, opt, mb, amp, device, a.iters if device == "cuda" else 2, 2 if device == "cuda" else 1)
             except torch.OutOfMemoryError:
                 r = {"microbatch": mb, "amp_fp16": amp, "oom": True}
+            except Exception as e:  # recorded, never silently skipped
+                r = {"microbatch": mb, "amp_fp16": amp, "error": f"{type(e).__name__}: {e}"}
+                errors += 1
+            opt.zero_grad(set_to_none=True)
+            gc.collect()
+            if device == "cuda":
                 torch.cuda.empty_cache()
             res["runs"].append(r)
-            print(r)
-    os.makedirs(os.path.dirname(a.out), exist_ok=True)
-    with open(a.out, "w") as f:
-        json.dump(res, f, indent=2)
+            print(json.dumps(r), flush=True)
+            save()
+    res["complete"] = True
+    res["num_errors"] = errors
+    save()
     print("params:", res["num_params"], "->", a.out)
+    sys.exit(1 if errors else 0)
 
 
 if __name__ == "__main__":

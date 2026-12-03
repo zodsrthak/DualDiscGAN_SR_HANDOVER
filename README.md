@@ -36,6 +36,9 @@ scripts/profile_generator.py    params + peak VRAM / speed at training crop size
 scripts/write_init_record.py    compiles pretrained/INIT_RECORD.json from measured results
 scripts/compute_spectral_stats.py  frozen mu/sigma for spectral_map + radial-profile figure
 scripts/profile_step.py         full-step speed / peak VRAM per arm, recommends the microbatch
+scripts/gpu_check.py            real CUDA fp16 checks (FFT dtype, grad flow, 200 steps per arm)
+scripts/build_colab_bundle.py   dist/ ZIP + Colab GPU-validation notebook from the committed code
+notebooks/gpu_validation_colab.py  source of the Colab notebook (T4 gate, all GPU checks, report)
 tests/                   pytest suite
 docs/                    plan, deviations, env records, figures
 ```
@@ -198,5 +201,5 @@ CHECK (tests/test_phase3.py; run `python -m pytest -m "not slow"` for the quick 
 | Stage 2 loads the Stage-1 snapshot for every arm | pass |
 | `train.py` kill (SIGKILL) + `--resume` vs uninterrupted (CPU smoke, full-size G) | bit-identical |
 
-Not yet measured: **T4 speed and peak VRAM per arm** (there is no GPU here). Run
-`scripts/profile_step.py` on the T4 and set `data.microbatch` to the recommended value.
+Not yet measured: **T4 speed and peak VRAM per arm** (there is no GPU here). All pending GPU work
+is automated in one Colab notebook; see `docs/phase3_status.md` ("How the pending items are run").

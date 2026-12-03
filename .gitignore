@@ -5,4 +5,4 @@ __pycache__/
 *.pt
 .tmp_*
 *.pth
-DualDiscGAN_SR_code.zip
+dist/
