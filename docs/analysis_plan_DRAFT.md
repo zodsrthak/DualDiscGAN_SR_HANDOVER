@@ -1,70 +1,142 @@
-# Analysis plan: DRAFT (not frozen)
+# Analysis plan: DRAFT v2 (not frozen)
 
-**Status: DRAFT.** This file is NOT the frozen analysis plan. The frozen plan must be committed as
-`docs/analysis_plan.md` BEFORE any BSD100 / Urban100 evaluation; `evaluate.py` refuses the test
-sets until that exact file is committed. Freezing needs the project owner's approval, in particular
-of the non-inferiority margins (section 5), which the project plan calls judgment calls to adjust
-before freezing.
+**Status: DRAFT v2, awaiting the owner's final approval. NOT frozen.**
+The frozen plan will be committed as `docs/analysis_plan.md`; `evaluate.py` refuses BSD100 /
+Urban100 until that exact file is committed. This draft does not unlock the test sets.
 
-Sections 1-7 restate the locked project plan (section 5, "Analysis plan"). Section 8 lists details
-the project plan leaves open and the simplest choice proposed for each; these are proposals until
-frozen.
+Owner decisions already recorded (2026-12-04): non-inferiority margins KEPT (LPIPS +0.005,
+PSNR -0.3 dB, SSIM -0.01); statistical methods APPROVED (paired percentile bootstrap, 10,000
+resamples, fixed recorded seed, 95% CIs, two-sided paired Wilcoxon signed-rank test, Holm correction
+across the six confirmatory RSE_HF comparisons). Section 6 (decision rules, including
+"significantly opposite") is new in v2 and awaits approval.
 
-## 1. Arms
+## 1. Arms and checkpoints
 
-- **baseline**: G + D_s.
-- **spectral_loss**: G + D_s + L_spec.
-- **dual**: G + D_s + D_f.
+| Arm | Components |
+|---|---|
+| baseline | G + D_s |
+| spectral_loss | G + D_s + L_spec |
+| dual | G + D_s + D_f |
 
-All three start Stage 2 from the same Stage-1 snapshot, with the same data order, LR schedule and
-number of iterations. The FINAL checkpoint of each arm is evaluated (no checkpoint selection).
+All arms continue from the same Stage-1 snapshot, with the same data order, LR schedule and number
+of Stage-2 iterations. The FINAL checkpoint of each arm is evaluated; no checkpoint selection.
 
 ## 2. Test data
 
-BSD100 and Urban100 only (mod-4 cropped HR, MATLAB-style bicubic x4 LR, see deviations D3). These
-sets are never used for tuning, checkpoint choice or training decisions.
+BSD100 (100 images) and Urban100 (100 images): mod-4 cropped HR, MATLAB-style bicubic x4 LR
+(deviation D3). Never used for tuning, checkpoint choice or any training decision. Evaluation uses
+the locked protocol: fp32 inference, clamp, round to uint8, then metrics.
 
-## 3. Primary endpoint
+## 3. Metrics and directions
 
-RSE_HF (lower is better), per image, computed exactly as in `metrics.rse` (full-range Y, 4-px
-shave, symmetric Hann window, 64 radial bins over (0, 0.5], HF = bins 17-64).
-
-## 4. Primary comparisons (per dataset, 6 tests in total)
-
-| ID | Comparison | Question |
+| Metric | Better | Role |
 |---|---|---|
-| C1 | dual vs baseline | Does adversarial spectral supervision help? |
-| C2 | spectral_loss vs baseline | Does any spectral term help? |
-| C3 | dual vs spectral_loss | Does the adversarial form matter? |
+| RSE_HF | lower | primary endpoint |
+| LPIPS (AlexNet) | lower | non-inferiority + secondary |
+| PSNR-Y (studio Y, 4-px shave) | higher | non-inferiority + secondary |
+| SSIM-Y (Gaussian 11x11, sigma 1.5, 4-px shave) | higher | non-inferiority + secondary |
+| RSE, RSE_bias_HF, Haar HF energy error | descriptive | secondary only (no tests) |
 
-- Unit: the per-image paired difference of RSE_HF (first arm minus second arm).
-- Inference:
-  - paired bootstrap 95% CI of the mean difference (10,000 resamples of images, fixed seed);
-  - paired Wilcoxon signed-rank test;
-  - Holm correction across the 6 tests (3 comparisons x 2 test sets).
-- Report the mean and median difference and the relative change (mean difference / mean of the
-  reference arm).
+## 4. Confirmatory comparisons (6 tests)
 
-## 5. Non-inferiority (margins: TO BE CONFIRMED before freezing)
+| ID | Arm A | Arm B (reference) | Question |
+|---|---|---|---|
+| C1 | dual | baseline | Does adversarial spectral supervision help? |
+| C2 | spectral_loss | baseline | Does any spectral term help? |
+| C3 | dual | spectral_loss | Does the adversarial form matter? |
 
-Relative to the reference arm of each comparison (the second arm), on each test set:
+Each comparison is tested on BSD100 and on Urban100: 3 x 2 = 6 confirmatory tests.
 
-| Metric | Condition | Margin (plan default) |
+For comparison A vs B on test set s, the per-image paired difference is
+
+    d_i = RSE_HF(A, image i) - RSE_HF(B, image i)
+
+so d_i < 0 means arm A has lower (better) RSE_HF on image i.
+
+## 5. Statistical methods (approved)
+
+**Bootstrap (paired percentile, 95%).**
+- For each test set, draw ONE matrix of 10,000 x n image indices with replacement (n = images in the
+  set), from `numpy.random.default_rng(seed)`, where seed = 20240 for BSD100 and 20241 for Urban100.
+  The seeds are recorded with the results.
+- The same index matrix is used for every comparison and every metric on that test set, so all CIs
+  on a test set come from the same resamples.
+- Each resample gives the mean of the per-image differences; the 95% CI is the 2.5th and 97.5th
+  percentile of the 10,000 resampled means (`numpy.percentile`, default linear interpolation).
+
+**Wilcoxon signed-rank test.** Two-sided, on the n paired differences d_i; `scipy.stats.wilcoxon`
+(scipy 1.15.3) with its defaults: zero differences dropped (`zero_method="wilcox"`), `method="auto"`.
+
+**Holm correction.** Over exactly the 6 confirmatory RSE_HF p-values. Sort ascending
+p_(1) <= ... <= p_(6); adjusted p_(k) = max over j <= k of min(1, (6 - j + 1) * p_(j)).
+A result is significant when its Holm-adjusted p < 0.05. Non-inferiority checks are CI-based and are
+not part of the Holm family.
+
+**Reported for every confirmatory test:** mean and median of d_i, the 95% bootstrap CI of the mean,
+the raw and Holm-adjusted p, and the relative change 100 * mean(d_i) / mean(RSE_HF of B) in percent.
+
+## 6. Decision rules (NEW in v2: for approval)
+
+### 6.1 Direction of an RSE_HF result on one test set
+
+For comparison A vs B on test set s, with Holm-adjusted p (from the Wilcoxon test on d_i) and the
+95% bootstrap CI [L, U] of mean(d_i):
+
+| Label | Condition | Meaning |
 |---|---|---|
-| LPIPS | upper 95% CI bound of the increase | <= 0.005 |
-| PSNR | lower 95% CI bound of the change | >= -0.3 dB |
-| SSIM | lower 95% CI bound of the change | >= -0.01 |
+| **favours A** | Holm-adjusted p < 0.05 AND U < 0 | A has significantly lower RSE_HF |
+| **favours B** | Holm-adjusted p < 0.05 AND L > 0 | B has significantly lower RSE_HF |
+| **no measurable difference** | Holm-adjusted p >= 0.05 AND L <= 0 <= U | |
+| **unclear** | any other case (the test and the CI disagree) | |
 
-## 6. Win rule
+### 6.2 "Significantly opposite"
 
-An arm wins a comparison only if ALL of these hold:
+For an arm X claiming a win over the other arm Y in a comparison, a **significantly opposite result**
+on a test set is a result labelled **favours Y** on that test set, i.e. ALL of:
 
-1. its RSE_HF is lower with Holm-adjusted p < 0.05 AND a bootstrap CI excluding 0, on at least one
-   test set;
-2. there is no significantly opposite result on the other test set;
-3. the non-inferiority checks hold.
+- metric: RSE_HF (the primary endpoint only; other metrics never count as "opposite");
+- comparison: the same comparison (C1, C2 or C3), on the other test set;
+- direction: Y has the LOWER RSE_HF, i.e. mean(d) in the opposite direction from the claimed win;
+- threshold: the **Holm-adjusted** Wilcoxon p < 0.05 (not the raw p) AND the 95% bootstrap CI
+  excludes 0 on the opposite side (L > 0 when X = A; U < 0 when X = B).
 
-Otherwise the result is reported as a trade-off, no measurable difference, or inconclusive.
+A result on the other test set that is merely not significant, or "unclear", is NOT significantly
+opposite.
+
+### 6.3 Non-inferiority (margins kept)
+
+For a claimed win of arm X over arm Y, on EACH test set, with per-image differences
+Delta_i = metric(X, image i) - metric(Y, image i) and the 95% paired bootstrap CI [L, U] of
+mean(Delta_i) (same resamples as 5.):
+
+| Metric | Better | Non-inferior if | Margin |
+|---|---|---|---|
+| LPIPS | lower | U <= +0.005 (the worst plausible increase is at most 0.005) | +0.005 |
+| PSNR | higher | L >= -0.3 dB (the worst plausible decrease is at most 0.3 dB) | -0.3 dB |
+| SSIM | higher | L >= -0.01 (the worst plausible decrease is at most 0.01) | -0.01 |
+
+- The bound used is always the one on the "worse" side of each metric: the upper bound for LPIPS
+  (higher = worse) and the lower bound for PSNR and SSIM (lower = worse). These are bounds of the
+  two-sided 95% CI (equivalently a one-sided 97.5% bound).
+- A bound exactly equal to the margin passes.
+- Non-inferiority must hold on BOTH test sets, for all three metrics.
+- The reference for non-inferiority is always the OTHER arm of the comparison (Y), so the rule is the
+  same whichever arm claims the win. (For C1/C2 claims by the spectral arm and C3 claims by dual,
+  Y is the reference arm named in section 4; for a C3 claim by spectral_loss, Y = dual.)
+
+### 6.4 Outcome of each comparison
+
+Apply 6.1 to both test sets, then:
+
+| Outcome | Rule |
+|---|---|
+| **X wins** | "favours X" on at least one test set, AND no "favours Y" on the other (6.2), AND non-inferiority (6.3) holds on both test sets |
+| **Trade-off** | "favours X" on at least one test set but non-inferiority fails; OR "favours X" on one test set and "favours Y" on the other |
+| **No measurable difference** | "no measurable difference" on both test sets |
+| **Inconclusive** | anything else (e.g. "unclear" on a test set with no significant result elsewhere) |
+
+The rule is applied with X = A and with X = B; at most one arm can win (a win needs "favours X" and
+no "favours Y").
 
 ## 7. Reading the results
 
@@ -76,32 +148,30 @@ Otherwise the result is reported as a trade-off, no measurable difference, or in
 | dual wins C1 only (C2 and C3 not won) | The adversarial arm helps, but this cannot be separated from a plain spectral term. |
 | neither spectral arm wins against the baseline | No measurable benefit. |
 
-Caveats to state in the report:
+Any other combination is reported as observed, using the outcome labels of 6.4.
 
-- one run per arm, so the CIs describe image-level uncertainty, not training-run variability;
-- C1 cannot separate spectral content from simply adding adversarial weight (no control for that);
-- the spectral_loss arm optimizes a log-spectrum distance close to RSE_HF, so RSE_HF may favour it
-  by construction; read RSE_HF together with LPIPS, 2D spectra and crops.
+## 8. Secondary analyses (descriptive only, no tests, no Holm)
 
-Secondary metrics (descriptive only, no tests): LPIPS, PSNR, SSIM, full RSE, RSE_bias_HF, Haar
-high-frequency energy error. The external GAN-trained ESRGAN row (D8) is reported with the same
-protocol and marked as externally trained.
+Per arm and test set: mean and std of LPIPS, PSNR-Y, SSIM-Y, RSE, RSE_HF, RSE_bias_HF and the Haar
+high-frequency energy error; mean radial profiles; 2D spectra and crops for a few fixed images.
+The external GAN-trained ESRGAN row (D8) is reported with the same protocol and marked as
+externally trained; it is not part of any confirmatory test.
 
-## 8. Details the project plan leaves open (proposed; confirm before freezing)
+Note: the Haar HF energy error is not implemented yet; it must be implemented and tested (on DIV2K
+val only) before the final evaluation. It is descriptive and does not affect any decision.
 
-| Item | Proposal |
-|---|---|
-| Bootstrap CI type | Percentile interval (2.5th and 97.5th percentiles) of the resampled mean difference. |
-| Bootstrap seed | 20240 (any fixed value; recorded with the results). |
-| Wilcoxon details | Two-sided; `scipy.stats.wilcoxon` defaults (zero differences dropped, "wilcox" method). |
-| Holm family | The 6 primary RSE_HF tests only; non-inferiority checks use CIs and are not Holm-corrected. |
-| "Significantly opposite" (win rule 2) | Holm-adjusted p < 0.05 with the CI excluding 0 in the opposite direction. |
-| Non-inferiority CIs | Paired bootstrap 95% CI (same resamples and seed as above) of the per-image difference of each metric. |
-| Relative change | mean(difference) / mean(reference arm RSE_HF), in percent. |
+## 9. Caveats (state in the report)
 
-## 9. Freezing checklist
+- One run per arm: the CIs describe image-level uncertainty, not training-run variability.
+- C1 cannot separate spectral content from simply adding adversarial weight (no control for that).
+- The spectral_loss arm optimizes a log-spectrum distance close to RSE_HF, so RSE_HF may favour it by
+  construction; read RSE_HF together with LPIPS, 2D spectra and crops.
 
-- [ ] Owner confirms or adjusts the margins in section 5 and the choices in section 8.
+## 10. Freezing checklist
+
+- [x] Margins confirmed (kept).
+- [x] Statistical methods approved.
+- [ ] Owner approves section 6 (decision rules, incl. "significantly opposite") and this summary.
 - [ ] File copied to `docs/analysis_plan.md` with the status changed to FROZEN, and committed.
-- [ ] Commit hash recorded here and in `docs/deviations.md`.
+- [ ] Commit hash recorded in this file's successor and in `docs/deviations.md`.
 - [ ] Only after that: any BSD100 / Urban100 evaluation.
