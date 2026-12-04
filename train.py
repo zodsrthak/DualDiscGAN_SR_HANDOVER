@@ -9,6 +9,14 @@ Resume after a disconnect (same command plus --resume):
 Data-pipeline check (Phase 1):
     python train.py --run-dir runs/datacheck --data-check 50 [--resume]
 
+Safety checks (Phase 5, D22):
+- Every checkpoint stores a run identity (stage, arm, iteration count, number of training images,
+  config hash, snapshot hash). --resume refuses if any of these differ from the current command.
+- A fresh (non --resume) run refuses a --run-dir that already holds results.
+- Stage 2 refuses a snapshot that is not a finished Stage-1 run with the same training images and the
+  same data / model settings.
+- If a run stopped during a validation, --resume redoes that validation before continuing.
+
 Data order: the loader index is the GLOBAL iteration (Stage-1 iterations + Stage-2 iteration), so
 every arm sees exactly the same batches, and a resume continues the identical stream.
 Outputs in --run-dir: config.yaml, run_info.jsonl, train_log.jsonl, val_log.jsonl,
@@ -87,13 +95,65 @@ class _ModuleUpscaler:
 
 def validate(trainer, cfg, lpips_fn, limit):
     from evaluate import evaluate
+    t0 = time.time()
     trainer.G.eval()
     try:
         _, summary = evaluate(_ModuleUpscaler(trainer.G, trainer.device), eval_dataset(cfg, "div2k_valid"),
                               None, limit, lpips_fn, log=lambda *_: None)
     finally:
         trainer.G.train()
-    return {k: v["mean"] for k, v in summary.items() if isinstance(v, dict)} | {"num_images": summary["num_images"]}
+    out = {k: v["mean"] for k, v in summary.items() if isinstance(v, dict)}
+    out.update(num_images=summary["num_images"], val_seconds=time.time() - t0)
+    if trainer.device == "cuda":
+        out["peak_vram_GB_so_far"] = torch.cuda.max_memory_allocated() / 1e9
+    return out
+
+
+# ----------------------------------------------------------------------------- run identity
+# Settings that do not change results; they may differ between a run and its resume.
+OPERATIONAL_KEYS = {"paths": None, "data": ["num_workers"]}
+# Settings a Stage-2 run must share with its Stage-1 snapshot (data order and model shapes).
+SNAPSHOT_SHARED = ["seed", "scale", "data", "generator", "disc_spatial"]
+
+
+def config_hash(cfg) -> str:
+    c = json.loads(json.dumps(cfg))
+    c.pop("paths", None)
+    for k in OPERATIONAL_KEYS["data"]:
+        c.get("data", {}).pop(k, None)
+    return hashlib.sha256(json.dumps(c, sort_keys=True).encode()).hexdigest()
+
+
+def shared_settings(cfg) -> dict:
+    out = {k: json.loads(json.dumps(cfg.get(k))) for k in SNAPSHOT_SHARED}
+    for k in OPERATIONAL_KEYS["data"]:
+        out["data"].pop(k, None)
+    return out
+
+
+def run_identity(cfg, stage, arm, total, limit_images, snapshot_sha=None) -> dict:
+    return {"stage": stage, "arm": arm, "total_iters": total, "limit_images": limit_images,
+            "config_sha256": config_hash(cfg), "snapshot_sha256": snapshot_sha}
+
+
+def check_snapshot(snap, cfg, limit_images):
+    """A Stage-2 start must come from a FINISHED Stage-1 run on the same images and settings."""
+    ident = snap.get("run_identity")
+    if snap["trainer"]["stage"] != 1 or not ident or ident["stage"] != 1:
+        raise RuntimeError("--snapshot must be the final.pt of a Stage-1 run (with a run identity)")
+    if snap["stage_iter"] != ident["total_iters"]:
+        raise RuntimeError(f"snapshot is not finished: {snap['stage_iter']} of {ident['total_iters']} iterations")
+    if ident["limit_images"] != limit_images:
+        raise RuntimeError(f"snapshot used --limit-images {ident['limit_images']}, this run {limit_images}")
+    a, b = shared_settings(snap["trainer"]["config"]), shared_settings(cfg)
+    if a != b:
+        diff = [k for k in SNAPSHOT_SHARED if a[k] != b[k]]
+        raise RuntimeError(f"snapshot settings differ from this run in: {diff}")
+
+
+def run_dir_has_results(run_dir) -> bool:
+    return any(os.path.exists(os.path.join(run_dir, n))
+               for n in ("checkpoints", "final.pt", "train_log.jsonl", "val_log.jsonl"))
 
 
 # ----------------------------------------------------------------------------- training
@@ -110,9 +170,25 @@ def train(args, cfg):
     dev = trainer.device
     extra = {"stage": args.stage, "arm": arm, "total_iters": total, "limit_images": args.limit_images}
 
+    snapshot_sha = None
+    if args.stage == 2:
+        if not args.snapshot:
+            raise SystemExit("Stage 2 needs --snapshot (the Stage-1 final.pt)")
+        snapshot_sha = sha256_file(args.snapshot)
+    identity = run_identity(cfg, args.stage, arm, total, args.limit_images, snapshot_sha)
+    extra["run_identity"] = identity
+
     ck = resolve_resume(run_dir, args.resume)
+    if not ck and run_dir_has_results(run_dir):
+        raise SystemExit(f"{run_dir} already holds results: use --resume, or choose a new --run-dir")
+    pending_val = False
     if ck:
         state = load_checkpoint(ck, map_location=dev)
+        old = state.get("run_identity")
+        if old != identity:
+            diff = {k: (None if old is None else old.get(k), identity[k]) for k in identity
+                    if old is None or old.get(k) != identity[k]}
+            raise SystemExit(f"refusing to resume {ck}: run identity changed {diff}")
         trainer.load_state_dict(state["trainer"], strict_arm=True)
         start, offset = state["stage_iter"], state["global_offset"]
         extra.update(resumed_from=ck, resumed_sha256=sha256_file(ck))
@@ -122,7 +198,12 @@ def train(args, cfg):
                 keep = [ln for ln in open(p) if ln.strip() and json.loads(ln)["stage_iter"] <= start]
                 with open(p, "w") as f:
                     f.writelines(keep)
-        print(f"resumed {ck} at stage iteration {start}")
+        # a validation due at this checkpoint that never finished is redone first
+        if t_cfg["val_every"] and start > 0 and (start % t_cfg["val_every"] == 0 or start == total):
+            vp = os.path.join(run_dir, "val_log.jsonl")
+            done_vals = [json.loads(ln)["stage_iter"] for ln in open(vp) if ln.strip()] if os.path.exists(vp) else []
+            pending_val = start not in done_vals
+        print(f"resumed {ck} at stage iteration {start}" + (" (redoing its validation)" if pending_val else ""))
     elif args.stage == 1:
         init = cfg["generator"]["init_checkpoint"]
         sha = sha256_file(init)
@@ -133,14 +214,11 @@ def train(args, cfg):
         start, offset = 0, 0
         extra.update(init_checkpoint=init, init_sha256=sha)
     else:
-        if not args.snapshot:
-            raise SystemExit("Stage 2 needs --snapshot (the Stage-1 final.pt)")
         snap = load_checkpoint(args.snapshot, map_location=dev)
-        if snap["trainer"]["stage"] != 1:
-            raise RuntimeError("--snapshot must be a Stage-1 final checkpoint")
+        check_snapshot(snap, cfg, args.limit_images)
         trainer.load_state_dict(snap["trainer"], strict_arm=False)
         start, offset = 0, snap["stage_iter"]  # data continues after the Stage-1 samples
-        extra.update(snapshot=args.snapshot, snapshot_sha256=sha256_file(args.snapshot))
+        extra.update(snapshot=args.snapshot, snapshot_sha256=snapshot_sha)
     write_run_info(run_dir, cfg, extra)
 
     lpips_fn = None
@@ -152,6 +230,11 @@ def train(args, cfg):
     log_path, val_path = os.path.join(run_dir, "train_log.jsonl"), os.path.join(run_dir, "val_log.jsonl")
     if dev == "cuda":
         torch.cuda.reset_peak_memory_stats()
+    if pending_val:
+        v = validate(trainer, cfg, lpips_fn, t_cfg.get("val_limit"))
+        v.update(stage_iter=start, global_iter=offset + start, redone_after_resume=True)
+        with open(val_path, "a") as f:
+            f.write(json.dumps(v) + "\n")
 
     agg, n_agg, t0 = {}, 0, time.time()
     for i, batch in enumerate(loader, start=start):
@@ -182,7 +265,7 @@ def train(args, cfg):
             agg, n_agg, t0 = {}, 0, time.time()
         if done % t_cfg["ckpt_every"] == 0 or done == total:
             save_training_state(run_dir, done, {"stage_iter": done, "global_offset": offset,
-                                                "trainer": trainer.state_dict()})
+                                                "run_identity": identity, "trainer": trainer.state_dict()})
         if t_cfg["val_every"] and (done % t_cfg["val_every"] == 0 or done == total):
             v = validate(trainer, cfg, lpips_fn, t_cfg.get("val_limit"))
             v.update(stage_iter=done, global_iter=offset + done)
@@ -190,10 +273,10 @@ def train(args, cfg):
                 f.write(json.dumps(v) + "\n")
             print(f"[val] it {done}: " + " ".join(f"{k}={v[k]:.4f}" for k in ("psnr_y", "lpips", "rse_hf")))
 
-    final = atomic_save({"stage_iter": total, "global_offset": offset, "trainer": trainer.state_dict()},
-                        os.path.join(run_dir, "final.pt"))
+    final = atomic_save({"stage_iter": total, "global_offset": offset, "run_identity": identity,
+                         "trainer": trainer.state_dict()}, os.path.join(run_dir, "final.pt"))
     rec = {"final": final, "sha256": sha256_file(final), "stage": args.stage, "arm": arm,
-           "stage_iters": total, "global_iters_end": offset + total}
+           "stage_iters": total, "global_iters_end": offset + total, "run_identity": identity}
     with open(os.path.join(run_dir, "final.json"), "w") as f:
         json.dump(rec, f, indent=2)
     print("final checkpoint:", rec)

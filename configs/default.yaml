@@ -94,6 +94,32 @@ train:
   log_every: 100
   fallback_l1_iters: 30000    # only if no verifiable PSNR RRDB checkpoint
 
+pilot:                        # Phase 5 (D22). Used only by scripts/run_pilot.py / pilot_select.py
+  num_images: 200             # DIV2K train 0001-0200 (same as data.pilot_num_images)
+  stage1_iters: 2000          # P1 (approved)
+  stage2_iters: 4000          # P2 (4,000 per run; ramp = first 2,000 Stage-2 iterations, see D22)
+  lambda_f_grid: [0.002, 0.005, 0.02]
+  lambda_fft_grid: [0.01, 0.1, 1.0]
+  widen:                      # P6: tried in this order if the selected value is at an edge
+    lambda_f: {below: [0.001, 0.0005], above: [0.05, 0.1]}
+    lambda_fft: {below: [0.001, 0.0001], above: [10.0, 100.0]}
+  max_extra_runs_per_arm: 2   # P6 (approved)
+  lpips_margin: 0.005         # LPIPS(candidate) <= LPIPS(baseline) + 0.005 qualifies (inclusive, P5)
+  collapse:                   # P7: dual runs only; ALL three conditions = collapsed
+    window_iters: 1000        # last 1,000 Stage-2 iterations of the run
+    max_df_loss: 0.05         # mean d_f/loss below this
+    min_logit_gap: 4.0        # mean(d_f/real_logit) - mean(d_f/fake_logit) above this
+    # third condition: val RSE_HF or val LPIPS worse at the final validation than at the previous one
+  recovery_lr_df: 2.5e-5      # P7: separate rerun of a collapsed dual run (original kept)
+  smoke:                      # M8 GPU dry run (about 20 iterations in total)
+    stage1_iters: 10
+    stage2_iters: 10
+    arm: dual
+    val_limit: 5
+
+budget:
+  final_t4_gpu_hours: 20      # initial planning budget, final training + evaluation; re-estimated after the pilot
+
 eval:
   shave: 4
   lpips_net: alex

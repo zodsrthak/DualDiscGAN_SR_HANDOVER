@@ -1,6 +1,7 @@
 """Build the Colab GPU-validation bundle from the COMMITTED code.
 
-    python scripts/build_colab_bundle.py
+    python scripts/build_colab_bundle.py                      # GPU validation notebook (Phase 2/3)
+    python scripts/build_colab_bundle.py --notebook pilot     # Phase 5 pilot notebook
 
 Writes to dist/ (gitignored):
   dist/DualDiscGAN_SR_code.zip                  git archive of HEAD (zip comment = commit id)
@@ -8,6 +9,7 @@ Writes to dist/ (gitignored):
                                                 with EXPECTED_COMMIT set to HEAD
 Refuses to build if tracked files have uncommitted changes, so the ZIP always equals a commit.
 """
+import argparse
 import json
 import subprocess
 import sys
@@ -15,10 +17,10 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "notebooks" / "gpu_validation_colab.py"
+NOTEBOOKS = {"gpu_validation": ("gpu_validation_colab.py", "DualDiscGAN_SR_gpu_validation.ipynb"),
+             "pilot": ("pilot_colab.py", "DualDiscGAN_SR_pilot.ipynb")}
 DIST = ROOT / "dist"
 ZIP = DIST / "DualDiscGAN_SR_code.zip"
-NB = DIST / "DualDiscGAN_SR_gpu_validation.ipynb"
 
 
 def git(*a):
@@ -52,6 +54,10 @@ def cells_from_percent(text):
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--notebook", choices=sorted(NOTEBOOKS), default="gpu_validation")
+    src_name, nb_name = NOTEBOOKS[ap.parse_args().notebook]
+    SRC, NB = ROOT / "notebooks" / src_name, DIST / nb_name
     if git("status", "--porcelain", "--untracked-files=no"):
         sys.exit("ERROR: tracked files have uncommitted changes; commit first so the ZIP equals a commit")
     commit = git("rev-parse", "HEAD")

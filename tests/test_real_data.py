@@ -1,4 +1,8 @@
-"""Checks on the staged datasets (skipped when ./data has not been staged)."""
+"""Checks on the staged datasets (skipped when ./data has not been staged).
+
+BSD100 / Urban100 files are NOT opened by default (Phase 5: the test sets stay untouched until the
+final evaluation). Set DDGAN_CHECK_TEST_SET_FILES=1 to also check their counts, sizes and hashes.
+"""
 import csv
 import hashlib
 import os
@@ -17,6 +21,9 @@ CFG["paths"]["cache_root"] = os.path.join(REPO, "data/_npy")
 ROOT = CFG["paths"]["data_root"]
 
 pytestmark = pytest.mark.skipif(not os.path.isdir(os.path.join(ROOT, "DIV2K")), reason="data not staged")
+CHECK_TEST_SETS = os.environ.get("DDGAN_CHECK_TEST_SET_FILES") == "1"
+test_set_files = pytest.mark.skipif(not CHECK_TEST_SETS, reason="test-set files not opened "
+                                    "(set DDGAN_CHECK_TEST_SET_FILES=1 to check BSD100/Urban100)")
 
 
 def _size(p):
@@ -25,7 +32,8 @@ def _size(p):
 
 
 @pytest.mark.parametrize("which,n", [("div2k_train", 800), ("div2k_valid", 100),
-                                     ("bsd100", 100), ("urban100", 100)])
+                                     pytest.param("bsd100", 100, marks=test_set_files),
+                                     pytest.param("urban100", 100, marks=test_set_files)])
 def test_counts_and_4x_sizes(which, n):
     p = CFG["paths"]
     pairs = pair_paths(os.path.join(ROOT, p[f"{which}_hr"]), os.path.join(ROOT, p[f"{which}_lr"]))
@@ -45,7 +53,7 @@ def test_real_batch_shapes_ranges():
 
 
 def test_eval_dataset_loads():
-    s = eval_dataset(CFG, "bsd100")[0]
+    s = eval_dataset(CFG, "div2k_valid")[0]
     assert s["hr"].shape[1:] == (4 * s["lr"].shape[1], 4 * s["lr"].shape[2])
     assert s["hr"].dtype == torch.float32
 
@@ -53,7 +61,10 @@ def test_eval_dataset_loads():
 def test_manifest_sample():
     with open(os.path.join(ROOT, "manifest.csv")) as f:
         rows = list(csv.DictReader(f))
-    assert len(rows) >= 2200
+    div2k = [r for r in rows if r["path"].startswith("DIV2K/")]
+    assert len(div2k) == 1800                       # 800 + 100 HR, 800 + 100 LR
+    if not CHECK_TEST_SETS:
+        rows = div2k                                # never open a test-set file by default
     for r in rows[::400]:
         path = os.path.join(ROOT, r["path"])
         assert os.path.getsize(path) == int(r["size"])

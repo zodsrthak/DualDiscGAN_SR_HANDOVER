@@ -276,3 +276,53 @@ from seed+3.
   `results/phase4/haar_div2k_val_rerun_3c65d87/` (run.json records the commit, no modified files);
   V1-V3 pass, 100/100, and the per-image CSV is byte-identical to the first run.
 
+
+**D22: Phase 5 pilot design (owner decisions of 2026-12-04) and pre-pilot safety work.**
+- Plan text: "PILOT (about 200 DIV2K train images, 3-5k iterations, judged on DIV2K val)"; the details
+  below are not fixed by the plan.
+- APPROVED by the owner:
+  - P1: pilot Stage 1 = 2,000 iterations, G + D_s from the frozen init, on DIV2K train 0001-0200;
+    its `final.pt` is the one shared snapshot of every pilot Stage-2 run.
+  - P3: seven pilot Stage-2 runs: baseline; dual with λ_f 0.002 / 0.005 / 0.02; spectral_loss with
+    λ_fft 0.01 / 0.1 / 1.0 (each λ tuned separately against the pilot baseline; no λ_f x λ_fft pairs).
+  - P4: selection uses the final (4,000-iteration) DIV2K val numbers of each run (all 100 images).
+  - P5: qualifies if LPIPS <= LPIPS(pilot baseline) + 0.005 (inclusive); exact ties go to the smaller λ.
+  - P6: if the selected λ is at an edge of the values tried, widen with the next predefined value
+    (λ_f: 0.001 then 0.0005 below, 0.05 then 0.1 above; λ_fft: 0.001 then 0.0001 below, 10 then 100
+    above), at most 2 extra runs per arm. The second-step values (0.0005, 0.1, 0.0001, 100) continue
+    the spacing of the first step; they were not listed in the readiness report.
+  - P7: D_f collapse (dual runs only) = ALL of: mean d_f/loss < 0.05 over the last 1,000 iterations;
+    mean(real logit - fake logit) > 4 over the same iterations; val RSE_HF or val LPIPS worse at the
+    final validation than at the previous one. Procedure:
+    - the collapsed run is KEPT unchanged (its folder is never reused or deleted) and reported;
+    - a separate recovery rerun of the same λ_f with optim.lr_df = 2.5e-5 (half of 5e-5) gets its own
+      folder (`s2_dual_lf<λ>_recovery_lrdf2.5e-05`) and its own deviation entry when it is run;
+    - comparison: both runs appear side by side in `results/phase5/pilot_selection.md` (all val metrics
+      and the three collapse diagnostics);
+    - selection: the collapsed run is not a candidate; its λ_f is represented by the recovery rerun if
+      that rerun did not collapse; if the rerun also collapsed, that λ_f is excluded; while a needed
+      rerun is missing, the dual selection is marked NOT FINAL. If the selected λ_f comes from a
+      recovery rerun, the final dual arm uses lr_df = 2.5e-5 (to be logged when settings are frozen).
+- P2 (pilot Stage 2 = 4,000 iterations per run): pending owner approval after the ramp clarification.
+  The spectral ramp (loss.spectral_ramp_iters = 2,000) restarts at Stage-2 iteration 0 of EVERY
+  Stage-2 run (pilot and final), as the plan specifies ("ramps linearly from 0 to its target over the
+  first 2k iterations"; Stage 1 is G + D_s only and has no spectral term). In a 4,000-iteration pilot
+  run the weight reaches its target at iteration 2,000, which is also the first LR halving (50%).
+- Budget: 20 aggregate T4 GPU hours is the initial planning budget for the final training and
+  evaluation runs (`budget.final_t4_gpu_hours`); `scripts/pilot_select.py` re-estimates it from the
+  measured pilot throughput and validation time.
+- Safety work done before any pilot run (M1-M7, M9):
+  - train.py: every checkpoint stores a run identity (stage, arm, iterations, number of training
+    images, config SHA-256 without paths/num_workers, snapshot SHA-256); --resume refuses any change;
+    a fresh run refuses a folder that already holds results; Stage 2 refuses an unfinished snapshot,
+    a different image limit, or different seed/data/generator/D_s settings; a validation interrupted
+    at a checkpoint is redone on resume; validation time and peak VRAM are logged.
+  - scripts/run_pilot.py (driver), scripts/pilot_select.py (rule, collapse check, speed, budget),
+    notebooks/pilot_colab.py (+ build_colab_bundle.py --notebook pilot), stage_data.sh --div2k-only.
+  - configs/default.yaml: new `pilot:` and `budget:` sections; no existing value changed.
+  - tests/test_real_data.py: BSD100/Urban100 files are no longer opened by default (count/size/hash
+    checks and the loader test now need DDGAN_CHECK_TEST_SET_FILES=1; the loader test uses DIV2K val).
+    Before this change the quick suite read their headers, one BSD100 image and sampled hashes (data
+    integrity only; no model output or metric).
+- M8 (GPU dry run, `run_pilot.py --mode smoke`, 10 + 10 iterations, 5 val images) is approved to run
+  only after this work is committed; not run yet.

@@ -227,3 +227,19 @@ python scripts/check_metrics_reference.py --basicsr /path/to/BasicSR-v1.4.2
 ```bash
 python -m pytest -q -m "not slow"
 ```
+
+## Phase 5: pilot (prepared, not run)
+
+Design and owner decisions: `docs/deviations.md` D22. Settings: `pilot:` and `budget:` in
+`configs/default.yaml`.
+
+- Driver: `scripts/run_pilot.py --mode pilot|smoke --runs-root <dir>` (restart-safe; `--dry-run` prints
+  the plan). Colab: `python scripts/build_colab_bundle.py --notebook pilot`.
+- Selection: `scripts/pilot_select.py --runs-root <dir>` applies the approved rule (DIV2K val only).
+- `train.py` refuses a resume whose settings changed and redoes an interrupted validation.
+- BSD100/Urban100 files are not opened by the quick suite (set `DDGAN_CHECK_TEST_SET_FILES=1` to check them).
+
+```bash
+python scripts/run_pilot.py --mode pilot --runs-root runs --dry-run
+```
+
