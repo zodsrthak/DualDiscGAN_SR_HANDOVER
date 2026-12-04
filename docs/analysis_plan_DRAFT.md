@@ -1,14 +1,15 @@
-# Analysis plan: DRAFT v2 (not frozen)
+# Analysis plan: DRAFT v3 (SUPERSEDED by the frozen docs/analysis_plan.md)
 
-**Status: DRAFT v2, awaiting the owner's final approval. NOT frozen.**
+**Status: DRAFT v3. NOT frozen.**
 The frozen plan will be committed as `docs/analysis_plan.md`; `evaluate.py` refuses BSD100 /
 Urban100 until that exact file is committed. This draft does not unlock the test sets.
 
 Owner decisions already recorded (2026-12-04): non-inferiority margins KEPT (LPIPS +0.005,
 PSNR -0.3 dB, SSIM -0.01); statistical methods APPROVED (paired percentile bootstrap, 10,000
 resamples, fixed recorded seed, 95% CIs, two-sided paired Wilcoxon signed-rank test, Holm correction
-across the six confirmatory RSE_HF comparisons). Section 6 (decision rules, including
-"significantly opposite") is new in v2 and awaits approval.
+across the six confirmatory RSE_HF comparisons). Draft v2 approved in full, including the
+symmetric decision rules and the definition of "significantly opposite" (section 6). v3 adds only
+the definition of the relative percentage change (section 5.1), as requested by the owner.
 
 ## 1. Arms and checkpoints
 
@@ -73,9 +74,32 @@ A result is significant when its Holm-adjusted p < 0.05. Non-inferiority checks 
 not part of the Holm family.
 
 **Reported for every confirmatory test:** mean and median of d_i, the 95% bootstrap CI of the mean,
-the raw and Holm-adjusted p, and the relative change 100 * mean(d_i) / mean(RSE_HF of B) in percent.
+the raw and Holm-adjusted p, and the relative change (5.1).
 
-## 6. Decision rules (NEW in v2: for approval)
+### 5.1 Relative percentage change (clarified in v3)
+
+For a comparison A vs B on one test set, with B the reference arm (section 4) and the means taken
+over the same images:
+
+    relative change (%) = 100 x (mean(A) - mean(B)) / mean(B)
+
+Because both means are over the same paired images, this equals 100 x mean(d_i) / mean(B).
+How to read the sign for each metric (A compared with B):
+
+| Metric | Better | A improves on B when the relative change is |
+|---|---|---|
+| RSE_HF (primary) | lower | negative (e.g. -10% = A has 10% lower RSE_HF) |
+| RSE | lower | negative |
+| LPIPS | lower | negative |
+| PSNR-Y | higher | positive |
+| SSIM-Y | higher | positive |
+
+RSE_bias_HF is signed (negative = less HF power than HR, positive = more; closer to 0 is better), and
+its mean can be near 0 or negative, so no relative change is reported for it; only the means and the
+absolute difference mean(A) - mean(B). Relative changes are descriptive and never enter a decision
+rule; decisions use only section 6.
+
+## 6. Decision rules
 
 ### 6.1 Direction of an RSE_HF result on one test set
 
@@ -171,7 +195,8 @@ val only) before the final evaluation. It is descriptive and does not affect any
 
 - [x] Margins confirmed (kept).
 - [x] Statistical methods approved.
-- [ ] Owner approves section 6 (decision rules, incl. "significantly opposite") and this summary.
+- [x] Owner approves section 6 (decision rules, incl. "significantly opposite").
+- [x] Relative percentage change defined (5.1).
 - [ ] File copied to `docs/analysis_plan.md` with the status changed to FROZEN, and committed.
 - [ ] Commit hash recorded in this file's successor and in `docs/deviations.md`.
 - [ ] Only after that: any BSD100 / Urban100 evaluation.
