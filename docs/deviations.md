@@ -213,5 +213,7 @@ from seed+3.
 - Alignment/colour thresholds were fixed before the run: best shift (0,0) on every image, |channel mean
   diff| <= 2 grey levels, chroma ratio init/HR >= 0.9.
 - SR images (about 540 MB) are not committed; their pixel SHA-256 is in each `per_image.csv`.
-- Visual inspection of the 100-image contact sheets needs the user's sign-off
-  (`results/phase2/audit/visual_inspection.md`); until then Phase 2 is NOT COMPLETE.
+- Visual inspection: the user reviewed all 100 contact-sheet triplets (Bicubic | SR | HR, order
+  verified from the pixels) and recorded **PASS** on 2026-12-04
+  (`results/phase2/audit/visual_inspection.md`). Noted: some fine-texture differences from HR remain,
+  as expected for a PSNR-oriented model.
