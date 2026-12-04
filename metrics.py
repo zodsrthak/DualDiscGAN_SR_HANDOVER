@@ -6,8 +6,9 @@ All functions take uint8 RGB images, HxWx3 numpy arrays (the output already clam
 - RSE / RSE_HF / RSE_bias_HF: full-range Y in [0,1], 4-px shave, symmetric Hann window,
   P = |fft2(y_w)|^2 / sum(w^2) in float64, 64 radial bins over (0, 0.5] cycles/pixel.
 - Haar HF energy error / bias: full-range Y in [0,1], 4-px shave, 2-level orthonormal 2D Haar
-  transform; energy of the detail subbands of levels 1-2 (about 0.125-0.5 cycles/pixel, the band
-  above the LR Nyquist, like RSE_HF); error = |ln(E_SR / E_HR)|, bias = ln(E_SR / E_HR).
+  transform; energy of the detail subbands of levels 1-2, an approximate, orientation-dependent
+  high-frequency measure over a range broadly comparable to (not the same as) the RSE_HF radial
+  band; error = |ln(E_SR / E_HR)|, bias = ln(E_SR / E_HR).
   Defined in docs/deviations.md D21 (the plan names this metric but gives no formula).
 FID is not implemented.
 """

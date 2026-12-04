@@ -256,12 +256,13 @@ from seed+3.
   by data tests; no model output or metric was ever computed on them.
 - The plan text must not change from here on; any later change would be logged as a new deviation.
 
-**D21: Haar HF energy error defined (the plans name it but give no formula).**
+**D21: Haar HF energy error defined (the plans name it but give no formula). APPROVED.**
 - Neither `docs/project_plan.md` nor the frozen `docs/analysis_plan.md` (commit `60e6dc3`, not
   changed) defines this metric; the frozen plan only lists it as descriptive (sections 3 and 8).
 - Chosen definition (to match RSE): full-range Y, 4-px shave, crop to a multiple of 4, 2-level
-  orthonormal 2D Haar; E = energy of the level-1 and level-2 detail subbands per pixel (about
-  0.125-0.5 cycles/pixel, the RSE_HF band); `haar_hf_bias = ln((E_SR + 1e-10) / (E_HR + 1e-10))`,
+  orthonormal 2D Haar; E = energy of the level-1 and level-2 detail subbands per pixel (an
+  approximate, orientation-dependent high-frequency measure over a range broadly comparable to the
+  RSE_HF band, not equivalent to it); `haar_hf_bias = ln((E_SR + 1e-10) / (E_HR + 1e-10))`,
   `haar_hf_err = |haar_hf_bias|`, then the dataset mean and std.
 - Other choices that were possible: 1 or 3 levels, a per-subband or relative (not log) error, another
   wavelet. Not used. The choice affects only descriptive numbers, never a decision rule.
@@ -269,5 +270,9 @@ from seed+3.
   `results/phase4/haar_div2k_val/`); BSD100 / Urban100 not used. Details: `docs/haar_hf_metric.md`.
 - `evaluate.py` now reports `haar_hf_err` and `haar_hf_bias`; the run identity has a `metric_set`
   field so older run folders are not resumed into the new column set.
-- Pending: the owner's approval of this definition before the final evaluation.
+- APPROVED by the project owner on 2026-12-04, implementation unchanged (implementation commit
+  `3c65d879a6ec62d8559f376f4df794513bf28a3a`).
+- Validation rerun from a clean checkout of that commit, DIV2K val only:
+  `results/phase4/haar_div2k_val_rerun_3c65d87/` (run.json records the commit, no modified files);
+  V1-V3 pass, 100/100, and the per-image CSV is byte-identical to the first run.
 

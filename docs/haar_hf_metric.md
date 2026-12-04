@@ -8,16 +8,26 @@ metric as **descriptive only** (section 8): no tests, not in the Holm family, ne
 
 The project plan and the frozen analysis plan name the "Haar high-frequency energy error" but give no
 formula. The definition below was chosen to match the RSE conventions and is logged in
-`docs/deviations.md` D21. It needs the owner's approval before the final evaluation.
+`docs/deviations.md` D21. **Approved by the project owner on 2026-12-04**; the implementation is
+unchanged since commit `3c65d87`.
 
 1. Input: uint8 RGB SR and HR (already clamped and rounded) -> full-range Y in [0, 1] (the same Y as
    RSE), 4-px border shave. Then crop at the bottom/right to a multiple of 4 (needed for 2 levels).
 2. 2-level orthonormal 2D Haar transform. For each 2x2 block (a b / c d):
    LL = (a+b+c+d)/2, horizontal = (a+b-c-d)/2, vertical = (a-b+c-d)/2, diagonal = (a-b-c+d)/2.
    Level 2 is the same step applied to LL.
-3. Levels 1 and 2 cover about 0.25-0.5 and 0.125-0.25 cycles/pixel: together the band above the LR
-   Nyquist (0.125), the same band as RSE_HF (bins 16:64). Haar filters are not sharp, so the bands
-   overlap their neighbours a little (a slow ramp still leaves a small, exactly known energy).
+3. The level-1 and level-2 detail subbands are an **approximate, orientation-dependent
+   high-frequency measure**. Their nominal ranges (roughly 0.25-0.5 and 0.125-0.25 cycles/pixel
+   along each axis) cover a range broadly comparable to the RSE_HF band (radial bins 16:64, above
+   the LR Nyquist of 0.125 cycles/pixel), but they are **not equivalent** to it:
+   - Haar filters are not sharp: each level also picks up some energy outside its nominal range (a
+     slow ramp still leaves a small, exactly known energy; see the tests), and some energy inside
+     the range leaks into the low-pass part.
+   - The subbands are split by orientation (horizontal, vertical, diagonal) on a square grid, not
+     by radius. A pattern at a given radial frequency gives a different Haar energy depending on its
+     direction, whereas RSE_HF averages over rings.
+   - The transform is not shift-invariant: moving the image by one pixel can change the split
+     between levels.
 4. E = (sum of squared detail coefficients of levels 1 and 2) / (number of pixels after the crop).
 5. Per image:
    - `haar_hf_bias = ln((E_SR + eps) / (E_HR + eps))`, eps = 1e-10.
@@ -85,6 +95,16 @@ Init has a lower Haar HF error than bicubic on 100/100 images (mean difference
 for a bicubic upscale and a PSNR-trained (L1) network. Because every bias is negative here, the error
 equals minus the bias, and the two Spearman values are the same number. These are sanity results for
 the metric, not results of the study.
+
+### Rerun at the committed code
+
+The validation was first run before its code was committed (that run record shows the previous
+commit with uncommitted changes). It was rerun from a clean checkout of commit
+`3c65d879a6ec62d8559f376f4df794513bf28a3a`, DIV2K val only, into
+`results/phase4/haar_div2k_val_rerun_3c65d87/`. Its `run.json` records that commit with
+`tracked_files_modified: false`. V1, V2 and V3 pass, 100/100 images, 0 failures, and the per-image
+CSV is byte-identical to the first run (same SHA-256), so every number above is reproduced by the
+committed code.
 
 ```bash
 python -m pytest -q tests/test_phase4_haar.py
