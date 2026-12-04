@@ -18,7 +18,7 @@ data.py                  deterministic paired-crop training loader + whole-image
 models.py                RRDBNet G + strict init loader; PatchGAN D_s; spectral D_f
 losses.py                spectral_map (shared), hinge D/G, L1, VGG-19 conv5_4, L_spec
 trainer.py               Trainer: per-arm components, D phase / G phase step, microbatches, AMP
-metrics.py               PSNR/SSIM (studio Y), LPIPS, RSE/RSE_HF/RSE_bias_HF; Haar/FID later
+metrics.py               PSNR/SSIM (studio Y), LPIPS, RSE/RSE_HF/RSE_bias_HF, Haar HF error; FID later
 train.py                 Stage 1 / Stage 2 (--arm) loop, --resume, logs, val monitoring, final.pt
 evaluate.py              locked eval protocol; refuses test sets before analysis plan is committed
 utils/color.py           to_vgg, to_lpips, rgb_to_y_studio, rgb_to_y_full
@@ -215,8 +215,10 @@ for 200 steps per arm at full size with no non-finite step. Full step at microba
 - RSE / RSE_HF / RSE_bias_HF per image, plus radial profiles (`rse(..., return_profiles=True)`,
   `evaluate.py --save-profiles`).
 - RSE tests from the plan: `tests/test_phase4_rse.py`.
-- Analysis plan: `docs/analysis_plan_DRAFT.md` (draft; to be frozen as `docs/analysis_plan.md`
-  after approval and before any test-set evaluation).
+- Haar HF energy error / bias (descriptive, definition in D21): `metrics.haar_hf`, tests in
+  `tests/test_phase4_haar.py`, DIV2K val validation in `docs/haar_hf_metric.md`
+  (`scripts/validate_haar_div2k.py`).
+- Analysis plan: `docs/analysis_plan.md`, FROZEN in commit `60e6dc3` (D20).
 
 ```bash
 python scripts/check_metrics_reference.py --basicsr /path/to/BasicSR-v1.4.2

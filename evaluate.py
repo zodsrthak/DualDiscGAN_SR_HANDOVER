@@ -1,6 +1,7 @@
 """Evaluate a method on a dataset with the locked protocol:
 fp32 whole-image inference -> clamp -> round to uint8 -> PSNR/SSIM (studio Y, shave 4),
-LPIPS (AlexNet, RGB), RSE / RSE_HF / RSE_bias_HF (full-range Y, shave 4).
+LPIPS (AlexNet, RGB), RSE / RSE_HF / RSE_bias_HF and the Haar HF energy error / bias
+(full-range Y, shave 4).
 
     python evaluate.py --method bicubic --dataset div2k_valid --out results/val_bicubic
     python evaluate.py --method rrdb --ckpt pretrained/init/RRDB_PSNR_x4.pth --dataset div2k_valid \
@@ -27,7 +28,7 @@ import numpy as np
 import torch
 
 from data import eval_dataset
-from metrics import LPIPSMetric, psnr_y, rse, ssim_y, tensor_to_uint8
+from metrics import LPIPSMetric, haar_hf, psnr_y, rse, ssim_y, tensor_to_uint8
 from models import build_generator, extract_state_dict
 from utils.imresize import imresize
 from utils.runinfo import env_info, load_config
@@ -80,6 +81,7 @@ def evaluate(up: Upscaler, ds, out_dir=None, limit=None, lpips_fn=None, save_ima
         if lpips_fn is not None:
             r["lpips"] = lpips_fn(sr, hr)
         r.update(rse(sr, hr))
+        r.update(haar_hf(sr, hr))
         rows.append(r)
         if save_images and out_dir:
             from PIL import Image
@@ -133,6 +135,7 @@ def evaluate_resumable(up, ds, run, limit=None, lpips_fn=None, save_images=False
             if save_radial_profiles:
                 save_profiles(run.out, name, m)
             r.update({k: m[k] for k in ("rse", "rse_hf", "rse_bias_hf")})
+            r.update(haar_hf(sr, hr))
             if save_images:
                 from PIL import Image
                 d = os.path.join(run.out, "images")
@@ -198,7 +201,8 @@ def main():
     man_sha, man_bad = write_dataset_manifest(tmp_dir, ds.pairs[:n], cfg["paths"]["data_root"])
     identity = {"method": a.method, "ckpt": a.ckpt, "ckpt_sha256": ckpt_sha, "input_order": a.input_order,
                 "dataset": a.dataset, "num_images": n, "lpips": not a.no_lpips, "device": device,
-                "dataset_manifest_sha256": man_sha, "save_profiles": a.save_profiles}
+                "dataset_manifest_sha256": man_sha, "save_profiles": a.save_profiles,
+                "metric_set": "v2: psnr_y ssim_y lpips rse rse_hf rse_bias_hf haar_hf_err haar_hf_bias"}
     run = ResumableRun(a.out, identity, cfg, a.resume, a.overwrite,
                        extra={"dataset_files_not_matching_staged_manifest": man_bad})
     os.replace(os.path.join(tmp_dir, "dataset_manifest.csv"), os.path.join(a.out, "dataset_manifest.csv"))

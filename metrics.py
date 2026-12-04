@@ -5,7 +5,11 @@ All functions take uint8 RGB images, HxWx3 numpy arrays (the output already clam
 - LPIPS: AlexNet (lpips 0.1.4, version 0.1 weights), RGB mapped to [-1,1], same 4-px shave, fp32.
 - RSE / RSE_HF / RSE_bias_HF: full-range Y in [0,1], 4-px shave, symmetric Hann window,
   P = |fft2(y_w)|^2 / sum(w^2) in float64, 64 radial bins over (0, 0.5] cycles/pixel.
-Haar HF energy error and FID are not part of the Phase 4 tool list.
+- Haar HF energy error / bias: full-range Y in [0,1], 4-px shave, 2-level orthonormal 2D Haar
+  transform; energy of the detail subbands of levels 1-2 (about 0.125-0.5 cycles/pixel, the band
+  above the LR Nyquist, like RSE_HF); error = |ln(E_SR / E_HR)|, bias = ln(E_SR / E_HR).
+  Defined in docs/deviations.md D21 (the plan names this metric but gives no formula).
+FID is not implemented.
 """
 import cv2
 import numpy as np
@@ -111,6 +115,56 @@ def rse(sr, hr, border=4, num_bins=64, hf_start=16, eps=1e-10, return_profiles=F
         result["profile_hr"] = Lh
         result["bin_edges"] = np.linspace(0.0, 0.5, num_bins + 1)
     return result
+
+
+# ----------------------------------------------------------------------------- Haar HF energy
+def haar_step(x: np.ndarray):
+    """One level of the orthonormal 2D Haar transform. x: HxW with H, W even.
+    Returns (LL, (horizontal, vertical, diagonal)) detail subbands, each (H/2)x(W/2).
+    Orthonormal: the sum of squares of the 4 outputs equals the sum of squares of x."""
+    a, b = x[0::2, 0::2], x[0::2, 1::2]   # top-left, top-right of each 2x2 block
+    c, d = x[1::2, 0::2], x[1::2, 1::2]   # bottom-left, bottom-right
+    ll = (a + b + c + d) / 2
+    horizontal = (a + b - c - d) / 2      # change between rows
+    vertical = (a - b + c - d) / 2        # change between columns
+    diagonal = (a - b - c + d) / 2
+    return ll, (horizontal, vertical, diagonal)
+
+
+def haar_hf_energy(y: np.ndarray, levels=2):
+    """y: HxW float. Returns a list with the detail energy of each level (level 1 first), each the
+    sum of squared detail coefficients divided by the number of pixels used. The image is cropped
+    at the bottom/right to a multiple of 2**levels first."""
+    m = 2 ** levels
+    H, W = (y.shape[0] // m) * m, (y.shape[1] // m) * m
+    x = y[:H, :W].astype(np.float64)
+    energies = []
+    for _ in range(levels):
+        x, details = haar_step(x)
+        energies.append(sum(float(np.sum(t ** 2)) for t in details) / (H * W))
+    return energies
+
+
+def haar_hf_error_from_y(y_sr: np.ndarray, y_hr: np.ndarray, levels=2, eps=1e-10) -> dict:
+    """Haar HF energy error and bias for two float Y images of the same shape."""
+    e_sr, e_hr = haar_hf_energy(y_sr, levels), haar_hf_energy(y_hr, levels)
+    bias = float(np.log((sum(e_sr) + eps) / (sum(e_hr) + eps)))
+    return {"haar_hf_err": abs(bias), "haar_hf_bias": bias,
+            "haar_energy_sr": e_sr, "haar_energy_hr": e_hr}
+
+
+def haar_hf(sr, hr, border=4, levels=2, eps=1e-10, return_details=False) -> dict:
+    """Haar HF energy error for one image pair (uint8 RGB).
+
+    haar_hf_err  = |ln(E_SR / E_HR)|  (0 = same HF energy as HR; lower is better)
+    haar_hf_bias = ln(E_SR / E_HR)    (<0: less HF energy than HR, e.g. blur; >0: more, e.g. noise)
+    E = energy of the level-1 and level-2 Haar detail subbands per pixel.
+    With return_details=True the per-level energies are returned too."""
+    check_pair(sr, hr)
+    r = haar_hf_error_from_y(shave(_y(sr, "full"), border), shave(_y(hr, "full"), border), levels, eps)
+    if not return_details:
+        r = {k: r[k] for k in ("haar_hf_err", "haar_hf_bias")}
+    return r
 
 
 # ----------------------------------------------------------------------------- helpers

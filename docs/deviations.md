@@ -255,3 +255,19 @@ from seed+3.
   test images were only staged (mod-4 crop, MATLAB-style bicubic LR, D3), counted and shape-checked
   by data tests; no model output or metric was ever computed on them.
 - The plan text must not change from here on; any later change would be logged as a new deviation.
+
+**D21: Haar HF energy error defined (the plans name it but give no formula).**
+- Neither `docs/project_plan.md` nor the frozen `docs/analysis_plan.md` (commit `60e6dc3`, not
+  changed) defines this metric; the frozen plan only lists it as descriptive (sections 3 and 8).
+- Chosen definition (to match RSE): full-range Y, 4-px shave, crop to a multiple of 4, 2-level
+  orthonormal 2D Haar; E = energy of the level-1 and level-2 detail subbands per pixel (about
+  0.125-0.5 cycles/pixel, the RSE_HF band); `haar_hf_bias = ln((E_SR + 1e-10) / (E_HR + 1e-10))`,
+  `haar_hf_err = |haar_hf_bias|`, then the dataset mean and std.
+- Other choices that were possible: 1 or 3 levels, a per-subband or relative (not log) error, another
+  wavelet. Not used. The choice affects only descriptive numbers, never a decision rule.
+- Unit tests: `tests/test_phase4_haar.py`. Validated on DIV2K val only (`scripts/validate_haar_div2k.py`,
+  `results/phase4/haar_div2k_val/`); BSD100 / Urban100 not used. Details: `docs/haar_hf_metric.md`.
+- `evaluate.py` now reports `haar_hf_err` and `haar_hf_bias`; the run identity has a `metric_set`
+  field so older run folders are not resumed into the new column set.
+- Pending: the owner's approval of this definition before the final evaluation.
+
