@@ -240,3 +240,18 @@ from seed+3.
 - The analysis plan is drafted as `docs/analysis_plan_DRAFT.md`, NOT frozen: the non-inferiority
   margins and the open details need the owner's approval. The test-set guard in `evaluate.py` looks
   only for a committed `docs/analysis_plan.md`, so the draft does not unlock BSD100/Urban100.
+
+**D20: Analysis plan frozen.**
+- `docs/analysis_plan.md` frozen on 2026-12-04 in commit
+  `60e6dc36168b8c542a510f5abca1fec20e4278f9`; file SHA-256 `e1583509add468b2cc189a73d1f77bb17dc4d6f55f056f3de1a8af7a33bad90c`.
+- Approved in full by the project owner: non-inferiority margins kept (LPIPS +0.005, PSNR -0.3 dB,
+  SSIM -0.01, judged on the worse-side bound of the 95% paired bootstrap CI, on both test sets);
+  paired percentile bootstrap (10,000 resamples, seeds 20240 BSD100 / 20241 Urban100); two-sided
+  paired Wilcoxon; Holm over the 6 confirmatory RSE_HF tests; symmetric decision rules;
+  "significantly opposite" = Holm-adjusted p < 0.05 AND bootstrap CI excluding 0 in the other arm's
+  favour, on RSE_HF, same comparison, other test set; relative change = 100 x (mean(A) - mean(B)) /
+  mean(B) with B the reference arm (not reported for the signed RSE_bias_HF).
+- Verified before the freeze: no BSD100 / Urban100 image had been evaluated or used for tuning. The
+  test images were only staged (mod-4 crop, MATLAB-style bicubic LR, D3), counted and shape-checked
+  by data tests; no model output or metric was ever computed on them.
+- The plan text must not change from here on; any later change would be logged as a new deviation.
