@@ -217,3 +217,26 @@ from seed+3.
   verified from the pixels) and recorded **PASS** on 2026-12-04
   (`results/phase2/audit/visual_inspection.md`). Noted: some fine-texture differences from HR remain,
   as expected for a PSNR-oriented model.
+
+## Phase 4: Evaluation tools
+
+**D19: Phase 4 evaluation tools.**
+- PSNR/SSIM settings (unchanged since Phase 2, D9): studio Y (BT.601, as MATLAB rgb2ycbcr) from the
+  clamped, rounded uint8 image; 4-px border shave; data range 255; SSIM with an 11x11 Gaussian window
+  (sigma 1.5), K1 0.01, K2 0.03, valid filtering.
+- Reference check (`scripts/check_metrics_reference.py`, `results/phase4/metric_reference_check.json`),
+  5 DIV2K val images x (bicubic, init SR) = 10 pairs:
+  - vs BasicSR v1.4.2 (commit 651835a1), with the images flipped RGB -> BGR because BasicSR's Y
+    conversion expects BGR: max |diff| PSNR 2.3e-7 dB, SSIM 1.6e-9 (BasicSR converts to float32);
+  - vs scikit-image on the same studio Y: PSNR identical, SSIM 1e-14;
+  - LPIPS vs the lpips package's own uint8 conversion (`lpips.im2tensor`): 6e-8.
+  - For information: passing RGB to BasicSR WITHOUT the flip changes PSNR by up to 0.70 dB.
+- `metrics.rse(..., return_profiles=True)` also returns the two radial profiles L(k) and the 65 bin
+  edges; `evaluate.py --save-profiles` saves them per image to `<out>/radial_profiles/<name>.npz`
+  (part of the run identity, so a resume cannot mix runs with and without profiles).
+- RSE tests (`tests/test_phase4_rse.py`): RSE(HR, HR) = 0; period-4 stripes (exactly 0.25
+  cycles/pixel) raise RSE_HF with the largest change in the bin holding 0.25; blur gives a negative
+  RSE_bias_HF; on float arrays RSE(a*HR, HR) = 2|ln a| for a = 0.5, 1.3, 2 (to 1e-6).
+- The analysis plan is drafted as `docs/analysis_plan_DRAFT.md`, NOT frozen: the non-inferiority
+  margins and the open details need the owner's approval. The test-set guard in `evaluate.py` looks
+  only for a committed `docs/analysis_plan.md`, so the draft does not unlock BSD100/Urban100.

@@ -206,3 +206,22 @@ T4 GPU validation (Colab Tesla T4, 2026-12-03): **19/19 checks pass**, including
 for 200 steps per arm at full size with no non-finite step. Full step at microbatch 16: baseline
 2.36, spectral_loss 2.41, dual 2.26 it/s; peak about 2.8 GB. `data.microbatch = 16` (D17). Details:
 `docs/phase3_status.md` and `results/gpu_validation_t4/`.
+
+## Phase 4: evaluation tools
+
+- PSNR/SSIM (studio Y, 4-px shave, SSIM Gaussian 11x11, sigma 1.5): checked against BasicSR v1.4.2
+  (BGR input) and scikit-image on 10 DIV2K val pairs; largest difference 2.3e-7 dB PSNR, 1.6e-9 SSIM.
+- LPIPS (AlexNet, via `to_lpips`): matches the lpips package's own conversion (6e-8).
+- RSE / RSE_HF / RSE_bias_HF per image, plus radial profiles (`rse(..., return_profiles=True)`,
+  `evaluate.py --save-profiles`).
+- RSE tests from the plan: `tests/test_phase4_rse.py`.
+- Analysis plan: `docs/analysis_plan_DRAFT.md` (draft; to be frozen as `docs/analysis_plan.md`
+  after approval and before any test-set evaluation).
+
+```bash
+python scripts/check_metrics_reference.py --basicsr /path/to/BasicSR-v1.4.2
+```
+
+```bash
+python -m pytest -q -m "not slow"
+```

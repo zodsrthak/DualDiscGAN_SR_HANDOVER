@@ -5,7 +5,7 @@ All functions take uint8 RGB images, HxWx3 numpy arrays (the output already clam
 - LPIPS: AlexNet (lpips 0.1.4, version 0.1 weights), RGB mapped to [-1,1], same 4-px shave, fp32.
 - RSE / RSE_HF / RSE_bias_HF: full-range Y in [0,1], 4-px shave, symmetric Hann window,
   P = |fft2(y_w)|^2 / sum(w^2) in float64, 64 radial bins over (0, 0.5] cycles/pixel.
-Haar HF energy error and FID are added in a later phase.
+Haar HF energy error and FID are not part of the Phase 4 tool list.
 """
 import cv2
 import numpy as np
@@ -92,14 +92,25 @@ def radial_log_power(y: np.ndarray, num_bins=64, r_max=0.5, eps=1e-10):
     return L
 
 
-def rse(sr, hr, border=4, num_bins=64, hf_start=16, eps=1e-10) -> dict:
+def rse(sr, hr, border=4, num_bins=64, hf_start=16, eps=1e-10, return_profiles=False) -> dict:
+    """RSE, RSE_HF and RSE_bias_HF for one image pair (uint8 RGB).
+
+    With return_profiles=True the result also holds the radial profiles:
+      "profile_sr", "profile_hr": L(k) for each of the 64 bins (NaN = empty bin)
+      "bin_edges": the 65 bin edges in cycles/pixel
+    """
     check_pair(sr, hr)
     Ls = radial_log_power(shave(_y(sr, "full"), border), num_bins, 0.5, eps)
     Lh = radial_log_power(shave(_y(hr, "full"), border), num_bins, 0.5, eps)
     d = Ls - Lh  # same shapes -> identical empty bins, ignored consistently via nanmean
-    return {"rse": float(np.nanmean(np.abs(d))),
-            "rse_hf": float(np.nanmean(np.abs(d[hf_start:]))),
-            "rse_bias_hf": float(np.nanmean(d[hf_start:]))}
+    result = {"rse": float(np.nanmean(np.abs(d))),
+              "rse_hf": float(np.nanmean(np.abs(d[hf_start:]))),
+              "rse_bias_hf": float(np.nanmean(d[hf_start:]))}
+    if return_profiles:
+        result["profile_sr"] = Ls
+        result["profile_hr"] = Lh
+        result["bin_edges"] = np.linspace(0.0, 0.5, num_bins + 1)
+    return result
 
 
 # ----------------------------------------------------------------------------- helpers

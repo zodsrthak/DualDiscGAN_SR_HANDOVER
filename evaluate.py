@@ -100,7 +100,18 @@ def evaluate(up: Upscaler, ds, out_dir=None, limit=None, lpips_fn=None, save_ima
     return rows, summary
 
 
-def evaluate_resumable(up, ds, run, limit=None, lpips_fn=None, save_images=False, log=print):
+def save_profiles(out_dir, name, m):
+    """Save one image's radial profiles to <out_dir>/radial_profiles/<name>.npz (written to a temp
+    file first, then renamed, so an interrupted run never leaves a half-written file)."""
+    d = os.path.join(out_dir, "radial_profiles")
+    os.makedirs(d, exist_ok=True)
+    tmp = os.path.join(d, f".{name}.tmp.npz")
+    np.savez(tmp, profile_sr=m["profile_sr"], profile_hr=m["profile_hr"], bin_edges=m["bin_edges"])
+    os.replace(tmp, os.path.join(d, f"{name}.npz"))
+
+
+def evaluate_resumable(up, ds, run, limit=None, lpips_fn=None, save_images=False, log=print,
+                       save_radial_profiles=False):
     """Per-image, crash-safe version of evaluate(): each finished image is appended to
     run.csv_path at once; an exception on one image is recorded in failures.jsonl and the loop goes
     on. Returns (rows in dataset order, summary, failed names)."""
@@ -118,7 +129,10 @@ def evaluate_resumable(up, ds, run, limit=None, lpips_fn=None, save_images=False
             r = {"name": name, "psnr_y": psnr_y(sr, hr), "ssim_y": ssim_y(sr, hr)}
             if lpips_fn is not None:
                 r["lpips"] = lpips_fn(sr, hr)
-            r.update(rse(sr, hr))
+            m = rse(sr, hr, return_profiles=save_radial_profiles)
+            if save_radial_profiles:
+                save_profiles(run.out, name, m)
+            r.update({k: m[k] for k in ("rse", "rse_hf", "rse_bias_hf")})
             if save_images:
                 from PIL import Image
                 d = os.path.join(run.out, "images")
@@ -154,6 +168,8 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--no-lpips", action="store_true")
     ap.add_argument("--save-images", action="store_true")
+    ap.add_argument("--save-profiles", action="store_true",
+                    help="also save each image's RSE radial profiles to <out>/radial_profiles/")
     ap.add_argument("--test-set-ok", action="store_true")
     ap.add_argument("--resume", action="store_true", help="continue an interrupted run in --out")
     ap.add_argument("--overwrite", action="store_true", help="delete earlier results in --out first")
@@ -182,7 +198,7 @@ def main():
     man_sha, man_bad = write_dataset_manifest(tmp_dir, ds.pairs[:n], cfg["paths"]["data_root"])
     identity = {"method": a.method, "ckpt": a.ckpt, "ckpt_sha256": ckpt_sha, "input_order": a.input_order,
                 "dataset": a.dataset, "num_images": n, "lpips": not a.no_lpips, "device": device,
-                "dataset_manifest_sha256": man_sha}
+                "dataset_manifest_sha256": man_sha, "save_profiles": a.save_profiles}
     run = ResumableRun(a.out, identity, cfg, a.resume, a.overwrite,
                        extra={"dataset_files_not_matching_staged_manifest": man_bad})
     os.replace(os.path.join(tmp_dir, "dataset_manifest.csv"), os.path.join(a.out, "dataset_manifest.csv"))
@@ -193,7 +209,8 @@ def main():
     lp = None if a.no_lpips else LPIPSMetric(cfg["eval"]["lpips_net"], device)
     print(f"{len(run.done)} of {n} images already done; computing {n - len([x for x in run.done])}", flush=True)
     _, summary, failed = evaluate_resumable(up, ds, run, a.limit, lp, a.save_images,
-                                            log=lambda s: print(s, flush=True))
+                                            log=lambda s: print(s, flush=True),
+                                            save_radial_profiles=a.save_profiles)
     rec = {"method": a.method, "ckpt": a.ckpt, "input_order": a.input_order, "dataset": a.dataset,
            "summary": summary, "ckpt_sha256": ckpt_sha, "dataset_manifest_sha256": man_sha,
            "per_image_csv_sha256": sha256_file(run.csv_path) if os.path.exists(run.csv_path) else None,
