@@ -11,26 +11,37 @@ The identity holds SHA-256 hashes of file CONTENTS (never just names, sizes or d
   data           every training HR and LR image, every npy cache file used for training, every
                  validation HR and LR image, and the data/manifest.csv rows of those files
                  (each file must also match its manifest SHA-256)
-  code           the source files that compute the training step, the data and the validation
+  code           every repository source file train.py can import (the complete static import graph,
+                 see code_files(); nothing in that graph is excluded)
+  software       versions that can change the numbers: Python, PyTorch, torchvision, NumPy, Pillow,
+                 LPIPS, OpenCV (SSIM), and the CUDA / cuDNN versions PyTorch was built with
   snapshot       the Stage-1 snapshot file (Stage 2 only)
+
+  report         device and GPU model: RECORDED for reporting, NOT compared and NOT part of
+                 identity_sha256() (a resume on another GPU model is allowed)
 
     ident = build_identity(cfg, stage, arm, total_iters, limit_images, train_pairs, val_pairs,
                            cache_files, snapshot_path=None, with_validation=True)
     diffs = compare(stored, ident)      # [] if identical, else the dotted paths that differ
+    identity_sha256(ident)              # hash of everything except "report"
+
+Files outside the import graph that are deliberately not in "code": tests/, scripts/, notebooks/
+(never run during training), pilot/config.py (checks a config before a run; the config VALUES it
+checks are hashed here), configs/*.yaml (the parsed config is hashed, not the file text).
 """
+import ast
 import csv
 import hashlib
 import json
 import os
+import platform
 
 import torch
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-IDENTITY_VERSION = 1
-
-# Source files whose contents affect training results or validation numbers.
-CODE_FILES = ["data.py", "models.py", "losses.py", "trainer.py", "train.py", "metrics.py", "evaluate.py",
-              "utils/color.py", "utils/seed.py", "utils/checkpoint.py", "pilot/identity.py"]
+IDENTITY_VERSION = 2
+ENTRY_POINT = "train.py"
+NOT_COMPARED = ("report",)   # top-level identity keys recorded for information only
 
 # Keys that never affect results.
 OPERATIONAL = {"paths": None, "data": ["num_workers"]}
@@ -141,8 +152,75 @@ def data_component(data_root, train_pairs, val_pairs, cache_files):
             "manifest_rows_sha256": sha256_json([rows[k] for k in sorted(rows)])}
 
 
+def _local_module(name, repo):
+    base = os.path.join(*name.split("."))
+    for rel in (base + ".py", os.path.join(base, "__init__.py")):
+        if os.path.isfile(os.path.join(repo, rel)):
+            return rel.replace(os.sep, "/")
+    return None
+
+
+def code_files(repo=None, entry=ENTRY_POINT):
+    """Every repository .py file reachable from `entry` through import statements anywhere in a file
+    (module level or inside functions), including parent packages (their __init__.py runs too)."""
+    repo = repo or REPO
+    seen, todo = set(), [entry]
+    while todo:
+        rel = todo.pop()
+        if rel in seen:
+            continue
+        seen.add(rel)
+        with open(os.path.join(repo, rel)) as f:
+            tree = ast.parse(f.read(), filename=rel)
+        for node in ast.walk(tree):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+                names = [node.module] + [f"{node.module}.{a.name}" for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level:
+                raise IdentityError(f"{rel}: relative imports are not supported by the code identity")
+            for n in names:
+                parts = n.split(".")
+                for i in range(1, len(parts) + 1):
+                    m = _local_module(".".join(parts[:i]), repo)
+                    if m and m not in seen:
+                        todo.append(m)
+    return sorted(seen)
+
+
 def code_component():
-    return {f: sha256_file(os.path.join(REPO, f)) for f in CODE_FILES}
+    return {f: sha256_file(os.path.join(REPO, f)) for f in code_files()}
+
+
+def _dist_version(name):
+    from importlib.metadata import PackageNotFoundError, version
+    try:
+        return version(name)
+    except PackageNotFoundError:
+        return None
+
+
+def _gpu_name():
+    return torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
+
+
+def software_component():
+    """Versions of everything outside the repository that computes the numbers."""
+    import cv2
+    import numpy
+    import PIL
+    import torchvision
+    return {"python": platform.python_version(), "torch": torch.__version__,
+            "torchvision": torchvision.__version__, "numpy": numpy.__version__, "pillow": PIL.__version__,
+            "lpips": _dist_version("lpips"), "opencv": cv2.__version__,
+            "cuda": torch.version.cuda, "cudnn": torch.backends.cudnn.version()}
+
+
+def report_component():
+    """For reporting only (never compared): where the run is executing."""
+    gpu = _gpu_name()
+    return {"device": "cuda" if gpu else "cpu", "gpu_name": gpu}
 
 
 def build_identity(cfg, stage, arm, total_iters, limit_images, train_pairs, val_pairs, cache_files,
@@ -156,14 +234,24 @@ def build_identity(cfg, stage, arm, total_iters, limit_images, train_pairs, val_
             "model": model_component(cfg, stage, with_validation),
             "data": data_component(cfg["paths"]["data_root"], train_pairs, val_pairs, cache_files),
             "code": code_component(),
-            "snapshot_sha256": sha256_file(snapshot_path) if snapshot_path else None}
+            "software": software_component(),
+            "snapshot_sha256": sha256_file(snapshot_path) if snapshot_path else None,
+            "report": report_component()}
+
+
+def identity_sha256(ident):
+    """Hash of the compared part of an identity (the "report" section is left out)."""
+    return sha256_json({k: v for k, v in ident.items() if k not in NOT_COMPARED})
 
 
 def compare(stored, current, prefix=""):
-    """Dotted paths where two identities differ (an empty list means identical)."""
+    """Dotted paths where two identities differ (an empty list means identical).
+    Top-level NOT_COMPARED keys (the GPU report) are ignored."""
     if isinstance(stored, dict) and isinstance(current, dict):
         out = []
         for k in sorted(set(stored) | set(current), key=str):
+            if not prefix and k in NOT_COMPARED:
+                continue
             p = f"{prefix}.{k}" if prefix else str(k)
             if k not in stored or k not in current:
                 out.append(p)

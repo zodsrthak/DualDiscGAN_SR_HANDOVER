@@ -12,9 +12,15 @@ Data-pipeline check (Phase 1):
 Run protection (Phase 5, D22; pilot/identity.py):
 - Every checkpoint stores the full run identity: content SHA-256 of all training / validation images,
   npy cache files, manifest rows, init checkpoint, spectral statistics, VGG / LPIPS weights, the
-  result-relevant config and source code, and the Stage-1 snapshot. --resume refuses ANY difference.
-- A fresh run refuses a --run-dir that holds any file; --resume without a checkpoint refuses too
-  (an interrupted run is never overwritten). Resuming a finished run changes nothing.
+  result-relevant config, every repository source file in train.py's import graph, the software
+  versions (Python, PyTorch, torchvision, NumPy, Pillow, LPIPS, OpenCV, CUDA, cuDNN) and the Stage-1
+  snapshot. --resume refuses ANY difference. The GPU model is recorded but never compared.
+- A fresh run refuses a --run-dir that holds any file, and a --run-id that already has a completed-run
+  record; --resume without a checkpoint refuses too (an interrupted run is never overwritten).
+- A finished run writes a completed-run record OUTSIDE the run folder (pilot/records.py; default
+  results/phase5/run_records/<run-id>.json), never overwriting an existing one. Resuming a finished
+  run changes nothing: it verifies final.pt against final.json and the record, and the stored run
+  identity against the record and the current inputs. See pilot/records.py for the limits.
 - A validation that was due at the resume checkpoint and is missing or incomplete is run again.
 
 Data order: the loader index is the GLOBAL iteration (Stage-1 iterations + Stage-2 iteration), so
@@ -33,7 +39,8 @@ import numpy as np
 import torch
 
 from data import build_train_dataset, eval_dataset, make_train_loader
-from pilot.identity import build_identity, compare
+from pilot import records
+from pilot.identity import build_identity, compare, identity_sha256
 from utils.checkpoint import (atomic_save, load_checkpoint, resolve_resume, save_training_state,
                               sha256_file)
 from utils.runinfo import load_config, write_run_info
@@ -160,8 +167,61 @@ def training_inputs(cfg, limit_images):
     return ds, cache_files, val_pairs
 
 
+def same_values(a, b):
+    """True if two (nested) checkpoint objects hold identical values: tensors bit-equal with the same
+    dtype and shape, everything else ==. (Byte-identical files are NOT expected: pickle shares repeated
+    strings only within one save, so a state loaded from a checkpoint serialises to different bytes.)"""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return list(a) == list(b) and all(same_values(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        return type(a) is type(b) and len(a) == len(b) and all(same_values(x, y) for x, y in zip(a, b))
+    if torch.is_tensor(a) or torch.is_tensor(b):
+        return (torch.is_tensor(a) and torch.is_tensor(b) and a.dtype == b.dtype and a.shape == b.shape
+                and torch.equal(a.cpu(), b.cpu()))
+    return type(a) is type(b) and a == b
+
+
+def verify_finished(run_dir, run_id, records_dir, expected, identity, identity_sha):
+    """A finished run: final.pt must match final.json AND the completed-run record outside the run
+    folder; the identity stored in final.pt must match the record and the current inputs.
+    Returns the list of problems (empty = verified). Reads only; changes nothing."""
+    problems = []
+    with open(os.path.join(run_dir, "final.json")) as f:
+        fj = json.load(f)
+    final_pt = os.path.join(run_dir, "final.pt")
+    final_sha = sha256_file(final_pt) if os.path.exists(final_pt) else None
+    if final_sha != fj.get("sha256"):
+        problems.append(f"final.pt SHA-256 {final_sha} != final.json {fj.get('sha256')}")
+    rec = records.read_record(records_dir, run_id)
+    if rec is None:
+        problems.append(f"no completed-run record {records.record_path(records_dir, run_id)}")
+    else:
+        problems += records.verify_record(rec, dict(expected, final_pt_sha256=final_sha))
+    if final_sha is not None:
+        stored = load_checkpoint(final_pt).get("run_identity") or {}
+        stored_sha = identity_sha256(stored)
+        if rec is not None and stored_sha != rec.get("run_identity_sha256"):
+            problems.append(f"identity stored in final.pt ({stored_sha[:12]}...) != record "
+                            f"({str(rec.get('run_identity_sha256'))[:12]}...)")
+        diffs = compare(stored, identity)
+        if diffs:
+            problems.append(f"current inputs differ from the finished run in {len(diffs)} place(s): "
+                            + ", ".join(diffs[:20]))
+    if identity_sha != fj.get("run_identity_sha256"):
+        problems.append(f"current identity {identity_sha[:12]}... != final.json "
+                        f"{str(fj.get('run_identity_sha256'))[:12]}...")
+    return problems
+
+
 # ----------------------------------------------------------------------------- training
 def train(args, cfg):
+    try:
+        return _train(args, cfg)
+    except records.RecordError as e:   # problems with completed-run records: a clear refusal
+        raise SystemExit(str(e))
+
+
+def _train(args, cfg):
     from models import load_verified_init
     from trainer import Trainer
 
@@ -169,38 +229,58 @@ def train(args, cfg):
     t_cfg = cfg["train"]
     total = args.iters or (t_cfg["stage1_iters"] if args.stage == 1 else t_cfg["stage2_iters"])
     run_dir = args.run_dir
+    run_id = getattr(args, "run_id", None) or os.path.basename(os.path.normpath(os.path.abspath(run_dir)))
+    records_dir = getattr(args, "records_dir", None) or records.DEFAULT_DIR
+    try:
+        records.check_location(records_dir, run_dir, run_id)
+    except records.RecordError as e:
+        raise SystemExit(str(e))
     if args.stage == 2 and not args.snapshot:
         raise SystemExit("Stage 2 needs --snapshot (the Stage-1 final.pt)")
 
     # never overwrite: a finished run stays as it is; an unfinished one is only resumed
     final_json = os.path.join(run_dir, "final.json")
-    if args.resume and os.path.exists(final_json):
-        rec = json.load(open(final_json))
-        if sha256_file(os.path.join(run_dir, "final.pt")) != rec["sha256"]:
-            raise SystemExit(f"{run_dir}/final.pt does not match final.json: inspect it, nothing was changed")
-        print(f"{run_dir} is already finished (final.pt hash verified); nothing to do")
+    finished = bool(args.resume) and os.path.exists(final_json)
+    ck = None
+    if not finished:
+        ck = resolve_resume(run_dir, args.resume)
+        if not ck:
+            if args.resume:
+                raise SystemExit(f"--resume: no checkpoint in {run_dir}. The folder is kept as it is; "
+                                 "start the run again in a NEW --run-dir.")
+            if os.path.isdir(run_dir) and os.listdir(run_dir):
+                raise SystemExit(f"{run_dir} already holds files: use --resume, or choose a new --run-dir")
+            if records.read_record(records_dir, run_id) is not None:
+                raise SystemExit(f"run id {run_id!r} already has a completed-run record in {records_dir}: "
+                                 "choose another --run-id / --run-dir")
+
+    ds, cache_files, val_pairs = training_inputs(cfg, args.limit_images)
+    identity = build_identity(cfg, args.stage, arm, total, args.limit_images, ds.pairs, val_pairs, cache_files,
+                              snapshot_path=args.snapshot if args.stage == 2 else None,
+                              with_validation=bool(t_cfg["val_every"]))
+    identity_sha = identity_sha256(identity)
+    expected = {"run_id": run_id, "stage": args.stage, "arm": arm, "total_iters": total, "status": "complete",
+                "run_identity_sha256": identity_sha}
+    if finished:
+        problems = verify_finished(run_dir, run_id, records_dir, expected, identity, identity_sha)
+        if problems:
+            raise SystemExit(f"finished run {run_dir} failed verification; nothing was changed:\n  "
+                             + "\n  ".join(problems))
+        print(f"{run_dir} is already finished (final.pt, completed-run record and run identity verified); "
+              "nothing to do")
         return
-    ck = resolve_resume(run_dir, args.resume)
-    if not ck:
-        if args.resume:
-            raise SystemExit(f"--resume: no checkpoint in {run_dir}. The folder is kept as it is; "
-                             "start the run again in a NEW --run-dir.")
-        if os.path.isdir(run_dir) and os.listdir(run_dir):
-            raise SystemExit(f"{run_dir} already holds files: use --resume, or choose a new --run-dir")
+
     os.makedirs(run_dir, exist_ok=True)
     trainer = Trainer(cfg, arm, args.stage)
     dev = trainer.device
-    extra = {"stage": args.stage, "arm": arm, "total_iters": total, "limit_images": args.limit_images}
+    extra = {"stage": args.stage, "arm": arm, "total_iters": total, "limit_images": args.limit_images,
+             "run_id": run_id, "records_dir": os.path.abspath(records_dir),
+             "run_identity_sha256": identity_sha, "software": identity["software"], "report": identity["report"]}
 
     lpips_fn = None
     if t_cfg["val_every"]:
         from metrics import LPIPSMetric
         lpips_fn = LPIPSMetric(cfg["eval"]["lpips_net"], dev)
-    ds, cache_files, val_pairs = training_inputs(cfg, args.limit_images)
-    identity = build_identity(cfg, args.stage, arm, total, args.limit_images, ds.pairs, val_pairs, cache_files,
-                              snapshot_path=args.snapshot if args.stage == 2 else None,
-                              with_validation=bool(t_cfg["val_every"]))
-    extra["run_identity_sha256"] = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
 
     pending_val = False
     log_path, val_path = os.path.join(run_dir, "train_log.jsonl"), os.path.join(run_dir, "val_log.jsonl")
@@ -294,11 +374,27 @@ def train(args, cfg):
             v = run_validation(done)
             print(f"[val] it {done}: " + " ".join(f"{k}={v[k]:.4f}" for k in ("psnr_y", "lpips", "rse_hf")))
 
-    final = atomic_save({"stage_iter": total, "global_offset": offset, "run_identity": identity,
-                         "trainer": trainer.state_dict()}, os.path.join(run_dir, "final.pt"))
-    rec = {"final": final, "sha256": sha256_file(final), "stage": args.stage, "arm": arm,
-           "stage_iters": total, "global_iters_end": offset + total,
-           "run_identity_sha256": extra["run_identity_sha256"]}
+    final_state = {"stage_iter": total, "global_offset": offset, "run_identity": identity,
+                   "trainer": trainer.state_dict()}
+    final = os.path.join(run_dir, "final.pt")
+    old_rec = records.read_record(records_dir, run_id)
+    if (old_rec is not None and os.path.exists(final) and sha256_file(final) == old_rec.get("final_pt_sha256")
+            and not records.verify_record(old_rec, dict(expected, final_pt_sha256=old_rec["final_pt_sha256"]))
+            and same_values(load_checkpoint(final), final_state)):
+        # died after the record but before final.json: keep the recorded final.pt (same values;
+        # a new save would hold the same values in different bytes and no longer match the record)
+        print(f"keeping {final}: it matches the completed-run record and the resumed state")
+    else:
+        atomic_save(final_state, final)
+    final_sha = sha256_file(final)
+    try:  # the independent record first: final.json only exists once the record does
+        record_file = records.write_record(records_dir, records.make_record(
+            run_id, run_dir, args.stage, arm, total, final_sha, identity_sha))
+    except records.RecordError as e:
+        raise SystemExit(f"{e}\nfinal.json was NOT written; {run_dir} is kept as it is")
+    rec = {"final": final, "sha256": final_sha, "stage": args.stage, "arm": arm,
+           "stage_iters": total, "global_iters_end": offset + total, "run_id": run_id,
+           "run_identity_sha256": identity_sha, "completed_run_record": os.path.abspath(record_file)}
     write_json_atomic(final_json, rec)
     print("final checkpoint:", rec)
 
@@ -316,6 +412,9 @@ def main():
     ap.add_argument("--set", nargs="*", default=[], metavar="KEY=VALUE", help="config overrides")
     ap.add_argument("--data-check", type=int, default=0, metavar="ITERS")
     ap.add_argument("--limit-images", type=int, default=None, help="first N DIV2K train images (pilot)")
+    ap.add_argument("--run-id", default=None, help="name of the completed-run record (default: run folder name)")
+    ap.add_argument("--records-dir", default=None,
+                    help="completed-run records, outside every run folder (default results/phase5/run_records)")
     args = ap.parse_args()
 
     cfg = load_config(args.config, args.set)

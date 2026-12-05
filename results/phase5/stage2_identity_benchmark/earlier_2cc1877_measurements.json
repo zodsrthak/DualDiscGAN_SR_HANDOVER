@@ -1,0 +1,22 @@
+{
+ "note": "Measured during the Stage 2 final verification, at commit 2cc187714899623db4180f325cf3d54fbd24bb53 (clean tree), with the script earlier_2cc1877_bench_identity_script.py (run from the repository root). Values are copied verbatim from that session's console output; the script printed JSON but did not write files. Same container as the other files in this folder: 4 vCPU Intel Xeon @ 2.10GHz, 15 GB RAM, ext4 on /dev/vda, CPU only. Inputs: DIV2K train 0001-0200 (925.9 MB PNG, 1775.1 MB npy cache), DIV2K valid 0801-0900 (481.0 MB PNG), init + spectral statistics 66.9 MB, VGG-19 575 MB, AlexNet 244 MB.",
+ "runs": [
+  {"label": "first touch of these files in this session (stage 2 identity; ran right after a guest page-cache drop, before any other read of the data)",
+   "seconds": {"dataset+cache check": 68.48, "model (arch,init,stats,VGG,AlexNet,LPIPS)": 3.52,
+               "data (400 train png,400 npy,200 val png,manifest)": 128.52, "code (11 files)": 0.0,
+               "build_identity again, same process (VGG/AlexNet memoised, files in page cache)": 2.97},
+   "process_total_s": 206.4},
+  {"label": "stage 1, after a guest page-cache drop (host cache probably still warm)",
+   "seconds": {"dataset+cache check": 0.06, "model (arch,init,stats,VGG,AlexNet,LPIPS)": 2.64,
+               "data (400 train png,400 npy,200 val png,manifest)": 5.87, "code (11 files)": 0.0,
+               "build_identity again, same process (VGG/AlexNet memoised, files in page cache)": 3.1},
+   "process_total_s": 13.76, "bash_time_real_s": 14.64, "identity_json_bytes": 84827, "files_opened": 3512,
+   "opened_paths_matching_benchmark_BSD_Urban": ["/usr/local/lib/python3.13/site-packages/torch/utils/__pycache__/throughput_benchmark.cpython-313.pyc (a torch library file, not data)"]},
+  {"label": "stage 1, warm page cache",
+   "seconds": {"dataset+cache check": 0.05, "model (arch,init,stats,VGG,AlexNet,LPIPS)": 2.15,
+               "data (400 train png,400 npy,200 val png,manifest)": 2.95, "code (11 files)": 0.0,
+               "build_identity again, same process (VGG/AlexNet memoised, files in page cache)": 2.99},
+   "process_total_s": 9.94, "bash_time_real_s": 10.61, "identity_json_bytes": 84827}
+ ],
+ "in_memory_sha256_throughput_MB_per_s": 1316
+}

@@ -16,6 +16,7 @@ import torch
 from PIL import Image
 
 import pilot.identity as ident_mod
+import pilot.records as rec_mod
 import train as train_mod
 import trainer as trainer_mod
 from tests.conftest import REPO
@@ -52,9 +53,11 @@ def set_manifest_row(root, rel, **values):
 
 
 @pytest.fixture
-def env(cfg, tmp_path, synth_root):
-    """Private copy of the synthetic data (+ synthetic validation set + manifest) and a tiny config."""
+def env(cfg, tmp_path, synth_root, monkeypatch):
+    """Private copy of the synthetic data (+ synthetic validation set + manifest) and a tiny config.
+    Completed-run records go to a private folder (never into the repository's results/)."""
     from models import build_generator
+    monkeypatch.setattr(rec_mod, "DEFAULT_DIR", str(tmp_path / "records"))
     root = tmp_path / "data"
     shutil.copytree(synth_root / "DIV2K", root / "DIV2K")
     shutil.copytree(root / "DIV2K/DIV2K_train_HR", root / "DIV2K/DIV2K_valid_HR")
@@ -76,12 +79,13 @@ def env(cfg, tmp_path, synth_root):
     torch.save(build_generator(c).state_dict(), init)
     c["generator"]["init_checkpoint"] = str(init)
     c["generator"]["init_sha256"] = sha(init)
-    return types.SimpleNamespace(cfg=c, root=root, tmp=tmp_path)
+    return types.SimpleNamespace(cfg=c, root=root, tmp=tmp_path, records=tmp_path / "records")
 
 
-def args(run_dir, stage=1, arm="baseline", iters=4, resume=None, snapshot=None, limit=4):
+def args(run_dir, stage=1, arm="baseline", iters=4, resume=None, snapshot=None, limit=4, run_id=None,
+         records_dir=None):
     return types.SimpleNamespace(run_dir=str(run_dir), stage=stage, arm=arm, iters=iters, resume=resume,
-                                 snapshot=snapshot, limit_images=limit)
+                                 snapshot=snapshot, limit_images=limit, run_id=run_id, records_dir=records_dir)
 
 
 class Disconnect(Exception):
@@ -133,23 +137,125 @@ def test_every_checkpoint_stores_the_full_identity(env, monkeypatch):
     for ck in sorted((d / "checkpoints").glob("iter_*.pt")):
         idt = torch.load(ck, weights_only=False)["run_identity"]
         assert set(idt) == {"version", "run", "config_sha256", "preprocessing_sha256", "model", "data", "code",
-                            "snapshot_sha256"}
+                            "software", "snapshot_sha256", "report"}
+        assert set(idt["software"]) == {"python", "torch", "torchvision", "numpy", "pillow", "lpips", "opencv",
+                                        "cuda", "cudnn"}
+        assert idt["software"]["torch"] == torch.__version__ and idt["report"]["device"] in ("cpu", "cuda")
         assert set(idt["data"]["train_files"]) == {"0001", "0002", "0003", "0004"}      # limit 4
         assert all(len(v["hr"]) == 64 and len(v["lr"]) == 64 for v in idt["data"]["train_files"].values())
         assert set(idt["data"]["train_cache"]["0001"]) == {"0001_hr.npy", "0001_lr.npy"}
         assert idt["model"]["init_checkpoint_sha256"] == env.cfg["generator"]["init_sha256"]
         assert idt["model"]["vgg19_weights_sha256"] and idt["model"]["spectral_stats_sha256"]
-        assert set(idt["code"]) == set(ident_mod.CODE_FILES)
+        assert set(idt["code"]) == set(ident_mod.code_files())
 
 
 # ----------------------------------------------------------------------------- resume works when nothing changed
-def test_unchanged_resume_is_exact(env, monkeypatch):
-    train_mod.train(args(env.tmp / "straight"), env.cfg)
-    d = interrupted_run(env, monkeypatch, env.tmp / "resumed")
-    train_mod.train(args(d, resume="auto"), env.cfg)
-    a = torch.load(env.tmp / "straight/final.pt", weights_only=False)["trainer"]["G"]
-    b = torch.load(d / "final.pt", weights_only=False)["trainer"]["G"]
-    assert all(torch.equal(a[k], b[k]) for k in a)
+WALL_CLOCK = {"it_per_s"}          # the only log field allowed to differ (measured speed)
+
+
+def _flat(x, p=""):
+    if isinstance(x, dict):
+        return {k2: v for k, v1 in x.items() for k2, v in _flat(v1, f"{p}.{k}").items()}
+    if isinstance(x, (list, tuple)):
+        return {k2: v for i, v1 in enumerate(x) for k2, v in _flat(v1, f"{p}[{i}]").items()}
+    return {p: x}
+
+
+def _equal(a, b):
+    if torch.is_tensor(a):
+        return torch.is_tensor(b) and a.dtype == b.dtype and a.shape == b.shape and torch.equal(a, b)
+    return type(a) is type(b) and a == b
+
+
+_ORIGINAL_TRAIN_STEP = trainer_mod.Trainer.train_step
+
+
+def _spy_steps(monkeypatch, record, crash_on=None):
+    """Record, for every training step: the exact input batch bytes and every optimizer's learning
+    rate; optionally raise (simulated disconnect) at call number crash_on. Always wraps the ORIGINAL
+    train_step, so installing it again replaces the previous spy instead of stacking on it."""
+    orig = _ORIGINAL_TRAIN_STEP
+
+    def step(self, lr_batch, hr_batch, *a, **k):
+        if crash_on is not None and len(record) + 1 == crash_on:
+            raise Disconnect("simulated disconnect")
+        lrs = {n: [g["lr"] for g in o.param_groups] for n, o in
+               (("g", self.opt_g), ("ds", self.opt_ds), ("df", self.opt_df)) if o is not None}
+        record.append({"lr_batch": hashlib.sha256(lr_batch.numpy().tobytes()).hexdigest(),
+                       "hr_batch": hashlib.sha256(hr_batch.numpy().tobytes()).hexdigest(),
+                       "stage2_iter": k.get("stage2_iter"), "lrs": lrs})
+        return orig(self, lr_batch, hr_batch, *a, **k)
+
+    monkeypatch.setattr(trainer_mod.Trainer, "train_step", step)
+
+
+@pytest.mark.parametrize("stage,arm", [(1, "baseline"), (2, "baseline"), (2, "spectral_loss"), (2, "dual")])
+def test_interrupted_and_resumed_run_equals_uninterrupted_run(env, monkeypatch, stage, arm):
+    """4 iterations straight vs. killed inside iteration 3 (checkpoint at 2) and resumed, after the
+    global torch / numpy / Python RNGs were scrambled. CPU fp16 autocast is on so the GradScalers are
+    real; real validation (LPIPS etc.) runs at iterations 2 and 4; Stage 2 crosses an LR milestone
+    (50 % = iteration 2) right after the resume point. Compared: the complete trainer state (G, D_s,
+    D_f, all optimizers incl. learning rates and moments, all GradScalers), the exact input batches
+    and learning rates of every step, the training log (except wall-clock speed) and the validation log."""
+    import random
+    env.cfg["optim"].update(amp=True, amp_cpu=True)
+    env.cfg["train"].update(ckpt_every=2, val_every=2)
+    env.cfg["data"]["num_workers"] = 2
+    snap = None
+    if stage == 2:
+        train_mod.train(args(env.tmp / "s1", iters=2), env.cfg)
+        snap = str(env.tmp / "s1/final.pt")
+    kw = dict(stage=stage, arm=arm, snapshot=snap)
+
+    straight_steps = []
+    _spy_steps(monkeypatch, straight_steps)
+    train_mod.train(args(env.tmp / "straight", **kw), env.cfg)
+
+    resumed_steps = []
+    _spy_steps(monkeypatch, resumed_steps, crash_on=3)
+    d = env.tmp / "resumed"
+    with pytest.raises(Disconnect):
+        train_mod.train(args(d, **kw), env.cfg)
+    assert sorted(p.name for p in (d / "checkpoints").iterdir()) == ["iter_0000002.pt"]
+    torch.manual_seed(987654)
+    np.random.seed(4321)
+    random.seed(77)
+    _spy_steps(monkeypatch, resumed_steps)                  # keeps appending to the same list
+    train_mod.train(args(d, resume="auto", **kw), env.cfg)
+
+    # data order and learning rates, step by step
+    assert len(straight_steps) == len(resumed_steps) == 4
+    assert resumed_steps == straight_steps
+    if stage == 2:
+        factors = [s["lrs"]["g"][0] / env.cfg["optim"]["lr_g"] for s in straight_steps]
+        assert factors == [1.0, 1.0, 0.5, 0.25]             # milestones at 2 and 3 of 4
+        assert set(straight_steps[0]["lrs"]) == ({"g", "ds", "df"} if arm == "dual" else {"g", "ds"})
+
+    # complete trainer state
+    a = _flat(torch.load(env.tmp / "straight/final.pt", weights_only=False)["trainer"])
+    b = _flat(torch.load(d / "final.pt", weights_only=False)["trainer"])
+    assert set(a) == set(b)
+    assert [k for k in a if not _equal(a[k], b[k])] == []
+    groups = {k.split(".")[1] for k in a}
+    want = {"G", "D_s", "opt_g", "opt_ds", "scaler_g", "scaler_ds"} | (
+        {"D_f", "opt_df", "scaler_df"} if arm == "dual" else set())
+    assert want <= groups and ("D_f" in groups) == (arm == "dual")
+    for sc in [g for g in want if g.startswith("scaler")]:
+        assert a[f".{sc}.scale"] > 0 and f".{sc}._growth_tracker" in a     # scaler enabled and compared
+    assert any(k.startswith(".opt_g.state.") and k.endswith(".exp_avg") for k in a)
+
+    # logs
+    def strip(entries):
+        return [{k: v for k, v in e.items() if k not in WALL_CLOCK} for e in entries]
+    la, lb = (train_mod.read_jsonl(str(p / "train_log.jsonl")) for p in (env.tmp / "straight", d))
+    assert len(la) == 4 and strip(la) == strip(lb)
+    va, vb = (train_mod.read_jsonl(str(p / "val_log.jsonl")) for p in (env.tmp / "straight", d))
+    assert [v["stage_iter"] for v in va] == [2, 4] and va == vb
+    # final.pt: identical VALUES (also checked with the train.py helper) and identity; NOT identical
+    # bytes: pickle shares repeated strings (e.g. the optimizers' 'lr' keys) only within one save, so a
+    # state loaded from a checkpoint serialises to different bytes (verified with pickletools)
+    pa, pb = (torch.load(p / "final.pt", weights_only=False) for p in (env.tmp / "straight", d))
+    assert train_mod.same_values(pa, pb)
     fa, fb = (json.load(open(p / "final.json")) for p in (env.tmp / "straight", d))
     assert fa["run_identity_sha256"] == fb["run_identity_sha256"]
 
@@ -259,16 +365,78 @@ def test_changed_lpips_linear_weights_refuse_resume(env, monkeypatch):
     refused(env, d, r"model\.lpips_linear_sha256")
 
 
-def test_changed_source_code_refuses_resume(env, monkeypatch):
+EXPECTED_CODE_GRAPH = ["data.py", "evaluate.py", "losses.py", "metrics.py", "models.py", "pilot/__init__.py",
+                       "pilot/identity.py", "pilot/records.py", "train.py", "trainer.py", "utils/__init__.py",
+                       "utils/checkpoint.py", "utils/color.py", "utils/imresize.py", "utils/runinfo.py",
+                       "utils/runrecord.py", "utils/seed.py"]
+
+
+def test_code_identity_is_the_complete_import_graph():
+    """Audit: the hashed files are exactly the repository files train.py can import. A new import
+    changes this list and fails here, so the audit is repeated whenever the graph changes."""
+    assert ident_mod.code_files() == EXPECTED_CODE_GRAPH
+    for f in ("pilot/config.py", "scripts/stage_data.sh"):          # outside the graph (documented)
+        assert f not in ident_mod.code_files()
+
+
+def test_code_graph_follows_imports_inside_functions(tmp_path):
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg/__init__.py").write_text("")
+    (tmp_path / "pkg/deep.py").write_text("x = 1\n")
+    (tmp_path / "helper.py").write_text("def f():\n    from pkg.deep import x\n    return x\n")
+    (tmp_path / "entry.py").write_text("import os\nimport helper\n")
+    assert ident_mod.code_files(str(tmp_path), "entry.py") == ["entry.py", "helper.py", "pkg/__init__.py",
+                                                                "pkg/deep.py"]
+
+
+@pytest.mark.parametrize("changed", ["trainer.py", "utils/imresize.py", "utils/runinfo.py", "pilot/records.py",
+                                     "utils/__init__.py"])
+def test_changed_source_code_refuses_resume(env, monkeypatch, changed):
     code = env.tmp / "code"
-    for f in ident_mod.CODE_FILES:
+    for f in ident_mod.code_files():
         os.makedirs(code / os.path.dirname(f), exist_ok=True)
         shutil.copy(os.path.join(REPO, f), code / f)
     monkeypatch.setattr(ident_mod, "REPO", str(code))
     d = interrupted_run(env, monkeypatch, env.tmp / "run")
-    with open(code / "trainer.py", "a") as f:
+    with open(code / changed, "a") as f:
         f.write("\n# changed\n")
-    refused(env, d, r"code\.trainer\.py")
+    refused(env, d, "code\\." + changed.replace(".", "\\."))
+
+
+SOFTWARE = {   # identity key -> (object, attribute) the version is read from
+    "python": ("platform", "python_version"),
+    "torch": ("torch", "__version__"),
+    "torchvision": ("torchvision", "__version__"),
+    "numpy": ("numpy", "__version__"),
+    "pillow": ("PIL", "__version__"),
+    "lpips": ("pilot.identity", "_dist_version"),
+    "opencv": ("cv2", "__version__"),
+    "cuda": ("torch.version", "cuda"),
+    "cudnn": ("torch.backends.cudnn", "version"),
+}
+
+
+@pytest.mark.parametrize("what", sorted(SOFTWARE))
+def test_changed_software_version_refuses_resume(env, monkeypatch, what):
+    import importlib
+    d = interrupted_run(env, monkeypatch, env.tmp / "run")
+    mod, attr = SOFTWARE[what]
+    obj = importlib.import_module(mod)
+    old = getattr(obj, attr)
+    fake = (lambda *a, **k: "0.0-other") if callable(old) else "0.0-other"
+    monkeypatch.setattr(obj, attr, fake)
+    refused(env, d, rf"software\.{what}\b")
+
+
+def test_different_gpu_model_does_not_refuse_resume(env, monkeypatch):
+    d = interrupted_run(env, monkeypatch, env.tmp / "run")
+    first = torch.load(d / "checkpoints/iter_0000002.pt", weights_only=False)["run_identity"]
+    monkeypatch.setattr(ident_mod, "_gpu_name", lambda: "Some Other GPU")
+    train_mod.train(args(d, resume="auto"), env.cfg)
+    final = torch.load(d / "final.pt", weights_only=False)["run_identity"]
+    assert final["report"]["gpu_name"] == "Some Other GPU" != first["report"]["gpu_name"]
+    assert ident_mod.identity_sha256(final) == ident_mod.identity_sha256(first)
+    assert json.load(open(d / "final.json"))["run_identity_sha256"] == ident_mod.identity_sha256(first)
 
 
 def test_stage2_snapshot_and_arm_are_part_of_the_identity(env, monkeypatch):
@@ -314,7 +482,7 @@ def test_finished_run_is_never_changed(env):
     assert {p: (p.stat().st_mtime_ns, sha(p)) for p in d.rglob("*") if p.is_file()} == before
     with open(d / "final.pt", "ab") as f:
         f.write(b"\0")
-    with pytest.raises(SystemExit, match="does not match final.json"):
+    with pytest.raises(SystemExit, match=r"failed verification.*\n.*final\.pt SHA-256 .* != final\.json"):
         train_mod.train(args(d, iters=2, resume="auto"), env.cfg)
 
 
@@ -395,3 +563,206 @@ def test_half_written_log_line_is_dropped_and_damaged_line_refused(env, fake_val
     bad.write_text('{"a": 1}\n{broken\n{"a": 2}\n')
     with pytest.raises(RuntimeError, match="damaged line 2"):
         train_mod.read_jsonl(str(bad))
+
+
+# ----------------------------------------------------------------------------- completed-run records
+def finished(env, name="done", **kw):
+    d = env.tmp / name
+    train_mod.train(args(d, iters=2, **kw), env.cfg)
+    return d
+
+
+def test_completed_run_record_is_written_outside_the_run_folder(env):
+    import subprocess
+    d = finished(env)
+    rec_file = env.records / "done.json"
+    assert rec_file.exists() and not list(d.rglob("done.json"))
+    rec = json.load(open(rec_file))
+    fj = json.load(open(d / "final.json"))
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip()
+    assert rec["run_id"] == "done" and rec["stage"] == 1 and rec["arm"] == "baseline" and rec["total_iters"] == 2
+    assert rec["status"] == "complete"
+    assert rec["final_pt_sha256"] == sha(d / "final.pt") == fj["sha256"]
+    assert rec["run_identity_sha256"] == fj["run_identity_sha256"] == ident_mod.identity_sha256(
+        torch.load(d / "final.pt", weights_only=False)["run_identity"])
+    assert rec["git_commit"] == head and isinstance(rec["git_tracked_files_modified"], bool)
+    assert fj["completed_run_record"] == str(rec_file)
+    assert not list(env.records.glob("*.tmp"))
+
+
+def test_records_folder_inside_run_folder_is_refused(env):
+    d = env.tmp / "r"
+    with pytest.raises(SystemExit, match="must not be inside the run folder"):
+        train_mod.train(args(d, records_dir=str(d / "records")), env.cfg)
+    with pytest.raises(SystemExit, match="must not be inside the records folder"):
+        train_mod.train(args(env.records / "r"), env.cfg)
+    with pytest.raises(SystemExit, match="run id"):
+        train_mod.train(args(d, run_id="../escape"), env.cfg)
+    assert not d.exists()
+
+
+def test_existing_record_blocks_a_fresh_run_with_the_same_run_id(env):
+    finished(env)
+    before = sha(env.records / "done.json")
+    with pytest.raises(SystemExit, match="already has a completed-run record"):
+        train_mod.train(args(env.tmp / "elsewhere", run_id="done"), env.cfg)
+    assert sha(env.records / "done.json") == before and not (env.tmp / "elsewhere").exists()
+
+
+def test_existing_different_record_is_never_overwritten(env, monkeypatch):
+    """A record for this run ID appears while the run is interrupted (e.g. a second run with the
+    same ID finished elsewhere): finishing this run refuses, keeps the record and writes no final.json."""
+    d = interrupted_run(env, monkeypatch, env.tmp / "run")
+    env.records.mkdir()
+    other = {"run_id": "run", "stage": 1, "arm": "baseline", "total_iters": 4, "status": "complete",
+             "final_pt_sha256": "1" * 64, "run_identity_sha256": "2" * 64}
+    (env.records / "run.json").write_text(json.dumps(other))
+    before = sha(env.records / "run.json")
+    with pytest.raises(SystemExit, match=r"(?s)different completed-run record already exists.*NOT overwritten"
+                                         r".*final_pt_sha256.*final\.json was NOT written"):
+        train_mod.train(args(d, resume="auto"), env.cfg)
+    assert sha(env.records / "run.json") == before and not (d / "final.json").exists()
+
+
+def test_crash_between_record_and_final_json_resumes_cleanly(env, monkeypatch):
+    """The record is written before final.json. If the process dies in between, --resume reloads the
+    last checkpoint, keeps the recorded final.pt (its hash matches the record and its values equal the
+    resumed state), accepts the identical record and writes final.json."""
+    real = train_mod.write_json_atomic
+
+    def die(path, obj):
+        if os.path.basename(path) == "final.json":
+            raise Disconnect("died before final.json")
+        return real(path, obj)
+
+    monkeypatch.setattr(train_mod, "write_json_atomic", die)
+    d = env.tmp / "r"
+    with pytest.raises(Disconnect):
+        train_mod.train(args(d, iters=2), env.cfg)
+    rec_before = sha(env.records / "r.json")
+    pt_before = sha(d / "final.pt")
+    monkeypatch.setattr(train_mod, "write_json_atomic", real)
+    train_mod.train(args(d, iters=2, resume="auto"), env.cfg)
+    assert sha(env.records / "r.json") == rec_before and sha(d / "final.pt") == pt_before
+    assert json.load(open(d / "final.json"))["sha256"] == pt_before
+
+
+def test_same_values_helper():
+    a = {"x": torch.arange(3.), "y": [1, "lr"], "z": {"k": 1.0}}
+    assert train_mod.same_values(a, {"x": torch.arange(3.), "y": [1, "lr"], "z": {"k": 1.0}})
+    assert not train_mod.same_values(a, {"x": torch.arange(3.) + 1, "y": [1, "lr"], "z": {"k": 1.0}})
+    assert not train_mod.same_values(a, {"x": torch.arange(3).float().half(), "y": [1, "lr"], "z": {"k": 1.0}})
+    assert not train_mod.same_values(a, {"x": torch.arange(3.), "y": [1, "lr"], "z": {"k": 1}})
+    assert not train_mod.same_values(a, {"y": [1, "lr"], "x": torch.arange(3.), "z": {"k": 1.0}})
+
+
+def test_crash_after_record_with_a_different_final_pt_is_refused(env, monkeypatch):
+    """Same crash, but final.pt was replaced meanwhile: the record no longer matches, so the run is
+    NOT finished silently: a new final.pt is written, the record refuses it, final.json is not written."""
+    real = train_mod.write_json_atomic
+    monkeypatch.setattr(train_mod, "write_json_atomic", lambda p, o: (_ for _ in ()).throw(Disconnect("x"))
+                        if os.path.basename(p) == "final.json" else real(p, o))
+    d = env.tmp / "r"
+    with pytest.raises(Disconnect):
+        train_mod.train(args(d, iters=2), env.cfg)
+    monkeypatch.setattr(train_mod, "write_json_atomic", real)
+    with open(d / "final.pt", "ab") as f:
+        f.write(b"\0")
+    rec_before = sha(env.records / "r.json")
+    with pytest.raises(SystemExit, match=r"(?s)different completed-run record.*final\.json was NOT written"):
+        train_mod.train(args(d, iters=2, resume="auto"), env.cfg)
+    assert sha(env.records / "r.json") == rec_before and not (d / "final.json").exists()
+
+
+def _tamper_final_consistently(d):
+    ck = torch.load(d / "final.pt", weights_only=False)
+    ck["trainer"]["G"] = {k: v + 1 for k, v in ck["trainer"]["G"].items()}
+    torch.save(ck, d / "final.pt")
+    fj = json.load(open(d / "final.json"))
+    fj["sha256"] = sha(d / "final.pt")
+    (d / "final.json").write_text(json.dumps(fj))
+
+
+FINISHED_TAMPER = {
+    "final.pt and final.json changed together": (
+        lambda e, d: _tamper_final_consistently(d), r"record final_pt_sha256"),
+    "record missing": (lambda e, d: os.remove(e.records / "done.json"), r"no completed-run record"),
+    "record final.pt hash changed": (
+        lambda e, d: (e.records / "done.json").write_text(json.dumps(
+            dict(json.load(open(e.records / "done.json")), final_pt_sha256="0" * 64))), r"record final_pt_sha256"),
+    "record identity hash changed": (
+        lambda e, d: (e.records / "done.json").write_text(json.dumps(
+            dict(json.load(open(e.records / "done.json")), run_identity_sha256="0" * 64))),
+        r"record run_identity_sha256.*\n.*identity stored in final\.pt"),
+    "identity inside final.pt changed (hashes updated)": (
+        lambda e, d: _swap_stored_identity(e, d), r"identity stored in final\.pt .* != record"),
+    "current inputs changed": (
+        lambda e, d: open(e.cfg["spectral_map"]["stats_file"], "a").write("\n"),
+        r"current inputs differ .*model\.spectral_stats_sha256"),
+}
+
+
+def _swap_stored_identity(env, d):
+    """Change the identity stored in final.pt and update final.json to match; only the record
+    outside the folder still holds the original identity hash."""
+    ck = torch.load(d / "final.pt", weights_only=False)
+    ck["run_identity"]["run"]["limit_images"] = 3
+    torch.save(ck, d / "final.pt")
+    fj = json.load(open(d / "final.json"))
+    fj["sha256"] = sha(d / "final.pt")
+    (d / "final.json").write_text(json.dumps(fj))
+
+
+@pytest.mark.parametrize("what", sorted(FINISHED_TAMPER))
+def test_finished_run_verification_detects(env, what):
+    d = finished(env)
+    tamper, match = FINISHED_TAMPER[what]
+    tamper(env, d)
+    files = {p: sha(p) for p in list(d.rglob("*")) + list(env.records.glob("*")) if p.is_file()}
+    with pytest.raises(SystemExit, match=match) as e:
+        train_mod.train(args(d, iters=2, resume="auto"), env.cfg)
+    print(f"\nREFUSED [{what}]: {e.value}")
+    assert {p: sha(p) for p in list(d.rglob("*")) + list(env.records.glob("*")) if p.is_file()} == files
+
+
+@pytest.mark.parametrize("how", ["exception before the record is linked", "killed, leaving a temp file"])
+def test_interruption_during_record_creation_recovers(env, monkeypatch, how):
+    """Interrupted while the completed-run record is being created: there is either no record or a
+    complete one, never a partial one; --resume finishes the run and writes a valid record."""
+    d = env.tmp / "r"
+    if how.startswith("exception"):
+        monkeypatch.setattr(rec_mod.os, "link", lambda *a: (_ for _ in ()).throw(Disconnect("died in link")))
+        with pytest.raises(Disconnect):
+            train_mod.train(args(d, iters=2), env.cfg)
+        monkeypatch.undo()
+        monkeypatch.setattr(rec_mod, "DEFAULT_DIR", str(env.records))
+        assert not list(env.records.glob("*.tmp"))              # cleaned up by the finally clause
+    else:
+        # a hard kill after the temp file was written but before the link: simulate its leftovers
+        monkeypatch.setattr(rec_mod, "write_record", lambda *a: (_ for _ in ()).throw(Disconnect("killed")))
+        with pytest.raises(Disconnect):
+            train_mod.train(args(d, iters=2), env.cfg)
+        monkeypatch.undo()
+        monkeypatch.setattr(rec_mod, "DEFAULT_DIR", str(env.records))
+        env.records.mkdir(exist_ok=True)
+        (env.records / "r.json.99999.tmp").write_text('{"run_id": "r", "final_pt_sha')   # torn temp file
+    assert not (env.records / "r.json").exists() and not (d / "final.json").exists()
+    assert (d / "final.pt").exists()                            # written, but not yet recorded
+    train_mod.train(args(d, iters=2, resume="auto"), env.cfg)
+    rec = json.load(open(env.records / "r.json"))
+    fj = json.load(open(d / "final.json"))
+    assert rec["final_pt_sha256"] == fj["sha256"] == sha(d / "final.pt")
+    assert rec["run_identity_sha256"] == fj["run_identity_sha256"]
+    train_mod.train(args(d, iters=2, resume="auto"), env.cfg)    # and it now verifies as finished
+
+
+@pytest.mark.parametrize("content", ['{"run_id": "done", "final_pt', "[1, 2]", ""])
+def test_unreadable_record_is_refused_never_replaced(env, content):
+    d = finished(env)
+    (env.records / "done.json").write_text(content)
+    before = sha(env.records / "done.json")
+    with pytest.raises(SystemExit, match=r"record .*done\.json is (unreadable|not a JSON object).*NOT changed"):
+        train_mod.train(args(d, iters=2, resume="auto"), env.cfg)            # finished-run check
+    with pytest.raises(SystemExit, match=r"NOT changed"):
+        train_mod.train(args(env.tmp / "other", iters=2, run_id="done"), env.cfg)   # fresh run, same id
+    assert sha(env.records / "done.json") == before and not (env.tmp / "other").exists()
