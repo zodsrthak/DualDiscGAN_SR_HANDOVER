@@ -22,6 +22,12 @@ Run protection (Phase 5, D22; pilot/identity.py):
   run changes nothing: it verifies final.pt against final.json and the record, and the stored run
   identity against the record and the current inputs. See pilot/records.py for the limits.
 - A validation that was due at the resume checkpoint and is missing or incomplete is run again.
+- Stage 2 only starts (or resumes) from a verified Stage-1 snapshot (pilot/snapshot.py): the
+  final.pt of a finished Stage-1 run with its completed-run record, the expected number of Stage-1
+  iterations (--stage1-iters, default train.stage1_iters) and a config / identity compatible with
+  this Stage-2 run. The file is read once; the checks and the loaded state use the same bytes.
+- final.pt is read back after writing and must load to exactly the saved values; the hash in the
+  record and in final.json is the hash of those read-back bytes.
 
 Data order: the loader index is the GLOBAL iteration (Stage-1 iterations + Stage-2 iteration), so
 every arm sees exactly the same batches, and a resume continues the identical stream.
@@ -30,6 +36,7 @@ checkpoints/iter_XXXXXXX.pt (atomic, every train.ckpt_every), final.pt + final.j
 """
 import argparse
 import hashlib
+import io
 import json
 import math
 import os
@@ -41,6 +48,7 @@ import torch
 from data import build_train_dataset, eval_dataset, make_train_loader
 from pilot import records
 from pilot.identity import build_identity, compare, identity_sha256
+from pilot.snapshot import SnapshotError, check_finished, load_verified_snapshot
 from utils.checkpoint import (atomic_save, load_checkpoint, resolve_resume, save_training_state,
                               sha256_file)
 from utils.runinfo import load_config, write_run_info
@@ -181,6 +189,18 @@ def same_values(a, b):
     return type(a) is type(b) and a == b
 
 
+def verify_written(path, state):
+    """Read a just-written checkpoint back: it must load to exactly `state` with the restricted loader
+    (weights_only=True, as the Stage-1 snapshot check uses), so every final.pt is known to be loadable
+    that way before it is recorded. Returns the SHA-256 of the bytes that were read back."""
+    with open(path, "rb") as f:
+        data = f.read()
+    loaded = torch.load(io.BytesIO(data), map_location="cpu", weights_only=True)
+    if not same_values(loaded, state):
+        raise RuntimeError(f"{path} does not read back to the saved values; it is kept for inspection")
+    return hashlib.sha256(data).hexdigest()
+
+
 def verify_finished(run_dir, run_id, records_dir, expected, identity, identity_sha):
     """A finished run: final.pt must match final.json AND the completed-run record outside the run
     folder; the identity stored in final.pt must match the record and the current inputs.
@@ -217,7 +237,7 @@ def verify_finished(run_dir, run_id, records_dir, expected, identity, identity_s
 def train(args, cfg):
     try:
         return _train(args, cfg)
-    except records.RecordError as e:   # problems with completed-run records: a clear refusal
+    except (records.RecordError, SnapshotError) as e:   # records / snapshot problems: a clear refusal
         raise SystemExit(str(e))
 
 
@@ -229,6 +249,7 @@ def _train(args, cfg):
     t_cfg = cfg["train"]
     total = args.iters or (t_cfg["stage1_iters"] if args.stage == 1 else t_cfg["stage2_iters"])
     run_dir = args.run_dir
+    stage1_iters = getattr(args, "stage1_iters", None) or t_cfg["stage1_iters"]
     run_id = getattr(args, "run_id", None) or os.path.basename(os.path.normpath(os.path.abspath(run_dir)))
     records_dir = getattr(args, "records_dir", None) or records.DEFAULT_DIR
     try:
@@ -237,6 +258,8 @@ def _train(args, cfg):
         raise SystemExit(str(e))
     if args.stage == 2 and not args.snapshot:
         raise SystemExit("Stage 2 needs --snapshot (the Stage-1 final.pt)")
+    if args.stage == 2:
+        check_finished(args.snapshot)   # fails fast; the full verification follows below
 
     # never overwrite: a finished run stays as it is; an unfinished one is only resumed
     final_json = os.path.join(run_dir, "final.json")
@@ -269,6 +292,9 @@ def _train(args, cfg):
         print(f"{run_dir} is already finished (final.pt, completed-run record and run identity verified); "
               "nothing to do")
         return
+    snap = snap_info = None
+    if args.stage == 2 and not ck:   # fresh Stage 2: verify the snapshot before anything is created
+        snap, snap_info = load_verified_snapshot(args.snapshot, cfg, identity, records_dir, stage1_iters)
 
     os.makedirs(run_dir, exist_ok=True)
     trainer = Trainer(cfg, arm, args.stage)
@@ -290,6 +316,8 @@ def _train(args, cfg):
         if diffs:
             raise SystemExit(f"refusing to resume {ck}: the run identity differs in {len(diffs)} place(s): "
                              + ", ".join(diffs[:20]))
+        if args.stage == 2:   # the snapshot this run started from must still verify
+            load_verified_snapshot(args.snapshot, cfg, identity, records_dir, stage1_iters)
         trainer.load_state_dict(state["trainer"], strict_arm=True)
         start, offset = state["stage_iter"], state["global_offset"]
         extra.update(resumed_from=ck, resumed_sha256=sha256_file(ck))
@@ -313,12 +341,10 @@ def _train(args, cfg):
         start, offset = 0, 0
         extra.update(init_checkpoint=init, init_sha256=sha)
     else:
-        snap = load_checkpoint(args.snapshot, map_location=dev)
-        if snap["trainer"]["stage"] != 1:
-            raise RuntimeError("--snapshot must be a Stage-1 final checkpoint")
         trainer.load_state_dict(snap["trainer"], strict_arm=False)
         start, offset = 0, snap["stage_iter"]  # data continues after the Stage-1 samples
-        extra.update(snapshot=args.snapshot, snapshot_sha256=sha256_file(args.snapshot))
+        extra.update(snap_info)
+        del snap
     write_run_info(run_dir, cfg, extra)
     n_val_expected = expected_val_images(cfg) if t_cfg["val_every"] else 0
 
@@ -386,7 +412,7 @@ def _train(args, cfg):
         print(f"keeping {final}: it matches the completed-run record and the resumed state")
     else:
         atomic_save(final_state, final)
-    final_sha = sha256_file(final)
+    final_sha = verify_written(final, final_state)
     try:  # the independent record first: final.json only exists once the record does
         record_file = records.write_record(records_dir, records.make_record(
             run_id, run_dir, args.stage, arm, total, final_sha, identity_sha))
@@ -412,6 +438,8 @@ def main():
     ap.add_argument("--set", nargs="*", default=[], metavar="KEY=VALUE", help="config overrides")
     ap.add_argument("--data-check", type=int, default=0, metavar="ITERS")
     ap.add_argument("--limit-images", type=int, default=None, help="first N DIV2K train images (pilot)")
+    ap.add_argument("--stage1-iters", type=int, default=None,
+                    help="Stage 2: iterations the Stage-1 snapshot must hold (default train.stage1_iters)")
     ap.add_argument("--run-id", default=None, help="name of the completed-run record (default: run folder name)")
     ap.add_argument("--records-dir", default=None,
                     help="completed-run records, outside every run folder (default results/phase5/run_records)")

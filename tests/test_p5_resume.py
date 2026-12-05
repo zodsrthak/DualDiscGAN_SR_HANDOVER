@@ -73,7 +73,7 @@ def env(cfg, tmp_path, synth_root, monkeypatch):
     shutil.copy(os.path.join(REPO, "configs/spectral_stats.json"), stats)
     c["spectral_map"]["stats_file"] = str(stats)
     c["loss"]["spectral_ramp_iters"] = 1
-    c["train"].update(ckpt_every=1, val_every=0, log_every=1, val_limit=2)
+    c["train"].update(ckpt_every=1, val_every=0, log_every=1, val_limit=2, stage1_iters=2)
     init = tmp_path / "tiny_init.pth"
     torch.manual_seed(0)
     torch.save(build_generator(c).state_dict(), init)
@@ -83,9 +83,11 @@ def env(cfg, tmp_path, synth_root, monkeypatch):
 
 
 def args(run_dir, stage=1, arm="baseline", iters=4, resume=None, snapshot=None, limit=4, run_id=None,
-         records_dir=None):
+         records_dir=None, stage1_iters=None):
+    """stage1_iters=None: Stage 2 expects train.stage1_iters (2 in the env fixture)."""
     return types.SimpleNamespace(run_dir=str(run_dir), stage=stage, arm=arm, iters=iters, resume=resume,
-                                 snapshot=snapshot, limit_images=limit, run_id=run_id, records_dir=records_dir)
+                                 snapshot=snapshot, limit_images=limit, run_id=run_id, records_dir=records_dir,
+                                 stage1_iters=stage1_iters)
 
 
 class Disconnect(Exception):
@@ -366,7 +368,7 @@ def test_changed_lpips_linear_weights_refuse_resume(env, monkeypatch):
 
 
 EXPECTED_CODE_GRAPH = ["data.py", "evaluate.py", "losses.py", "metrics.py", "models.py", "pilot/__init__.py",
-                       "pilot/identity.py", "pilot/records.py", "train.py", "trainer.py", "utils/__init__.py",
+                       "pilot/identity.py", "pilot/records.py", "pilot/snapshot.py", "train.py", "trainer.py", "utils/__init__.py",
                        "utils/checkpoint.py", "utils/color.py", "utils/imresize.py", "utils/runinfo.py",
                        "utils/runrecord.py", "utils/seed.py"]
 
@@ -441,7 +443,7 @@ def test_different_gpu_model_does_not_refuse_resume(env, monkeypatch):
 
 def test_stage2_snapshot_and_arm_are_part_of_the_identity(env, monkeypatch):
     s1 = env.tmp / "s1"
-    train_mod.train(args(s1, iters=1), env.cfg)
+    train_mod.train(args(s1, iters=2), env.cfg)
     snap = str(s1 / "final.pt")
     d = interrupted_run(env, monkeypatch, env.tmp / "s2", stage=2, arm="dual", snapshot=snap)
     idt = torch.load(sorted((d / "checkpoints").glob("*.pt"))[-1], weights_only=False)["run_identity"]

@@ -1,7 +1,8 @@
 # Phase 5: run protection (checkpoint, resume and completed-run integrity)
 
-Status: Phase 5 rebuild, Stage 2 and its follow-up (owner-approved). Code: `pilot/identity.py`,
-`pilot/records.py`, `train.py`. Tests: `tests/test_p5_resume.py` (CPU only, synthetic data).
+Status: Phase 5 rebuild, Stage 2 and its follow-up (owner-approved), Stage 3 (snapshot). Code:
+`pilot/identity.py`, `pilot/records.py`, `pilot/snapshot.py`, `train.py`. Tests:
+`tests/test_p5_resume.py`, `tests/test_p5_snapshot.py` (CPU only, synthetic data).
 
 ## 1. Run identity (stored in every checkpoint and in final.pt)
 
@@ -25,12 +26,12 @@ different GPU model is allowed (the new model is recorded in the resumed checkpo
 ## 2. Code identity: dependency-graph audit
 
 `pilot.identity.code_files()` follows every `import` statement (module level and inside functions,
-including parent packages) from `train.py` through the repository. At this commit the graph is
-17 files, all hashed, none excluded:
+including parent packages) from `train.py` through the repository. The graph is 18 files (17 at the Stage 2 follow-up; Stage 3
+added `pilot/snapshot.py`), all hashed, none excluded:
 
 `data.py, evaluate.py, losses.py, metrics.py, models.py, pilot/__init__.py, pilot/identity.py,
-pilot/records.py, train.py, trainer.py, utils/__init__.py, utils/checkpoint.py, utils/color.py,
-utils/imresize.py, utils/runinfo.py, utils/runrecord.py, utils/seed.py`
+pilot/records.py, pilot/snapshot.py, train.py, trainer.py, utils/__init__.py, utils/checkpoint.py,
+utils/color.py, utils/imresize.py, utils/runinfo.py, utils/runrecord.py, utils/seed.py`
 
 - `utils/imresize.py` (bicubic upscaler; not used by training validation) and `utils/runinfo.py`
   (config parsing, run records) are included as requested. `utils/runrecord.py` and
@@ -85,7 +86,44 @@ one save; a state loaded from a checkpoint is serialised without that sharing). 
 equivalence is therefore tested on values (`train.same_values`), and integrity on the bytes of the
 one recorded file.
 
-## 4. Resume equivalence (tests)
+## 4. Stage-1 snapshot (Stage 3; `pilot/snapshot.py`)
+
+Every Stage-2 run (fresh start and every resume) uses the Stage-1 snapshot only after
+`load_verified_snapshot()` accepts it. The file is read once; hashing, all checks and the state that
+is loaded come from the same bytes. A fresh Stage 2 checks before creating its run folder.
+
+The check has two phases. Phase 1 uses only the raw bytes, `final.json` and the completed-run record;
+nothing is unpickled. Only bytes whose hash matches both `final.json` and the record reach phase 2,
+which loads them with `torch.load(weights_only=True)` (plain tensors and containers; a pickled object
+that would run code is refused). All value comparisons are type-strict (`True`, `1` and `1.0` are
+different values).
+
+| Check | Rejected when |
+|---|---|
+| completion | not `<run>/final.pt` (e.g. an `iter_*.pt`), or `final.pt` / `final.json` missing (interrupted run, or died before `final.json`) |
+| integrity | SHA-256 of the bytes differs from `final.json`, the completed-run record, or the hash in the Stage-2 run identity (file changed during the check); file cannot be loaded |
+| record | no completed-run record for the Stage-1 run ID, or its run ID / stage / arm / iterations / status / final.pt hash / identity hash differ |
+| provenance | the record's run folder (absolute path, symlinks resolved) is not the folder the snapshot is read from: a copied or moved Stage-1 run is refused, even with identical bytes; restore it to the recorded folder. Stage 2 records the resolved folder (`stage1_run_dir`) |
+| identity | identity stored in the snapshot does not hash to the value in `final.json` and the record; config in the trainer state does not match the stored config hash; Stage 1 did not start from the pinned init checkpoint |
+| iterations | checkpoint, stored identity, `final.json` or record do not all say Stage 1, baseline, offset 0 and exactly `--stage1-iters` (default `train.stage1_iters`) iterations |
+| content | trainer state is not a Stage-1 state (G, D_s, their optimizers and scalers; no D_f) |
+| compatibility | Stage-2 config differs from the Stage-1 config other than `loss.lambda_f`, `loss.lambda_fft`, `optim.lr_df`; Stage-2 identity differs from the Stage-1 identity other than run stage / arm / iterations, config hash, init and snapshot hash (i.e. data, cache, manifest, validation set, architecture, weights, statistics, code and software must be the same; the GPU model may differ) |
+
+All problems are reported together; the snapshot, its run folder and the records are never changed.
+Creation: `final.pt` (of every run) is read back after writing and must load, with the same
+restricted loader (`weights_only=True`), to exactly the saved values before its completed-run record
+and `final.json` are written. Order: `final.pt` -> read-back -> record -> `final.json`; a crash at any
+point leaves at least `final.json` missing, which the completion check refuses.
+
+**Limits.** Checks run against the bytes and inputs at the moment the run starts: data files hashed
+at start are read again during training (a change in between is detected only at the next resume).
+Which `lambda_f` / `lambda_fft` / `lr_df` values a Stage-2 run may use is checked by
+`pilot/config.py` (wired in by the pilot driver, rebuild Stage 5), not here. Other checkpoint loads
+(`--resume` checkpoints, the finished-run check) still use `utils/checkpoint.load_checkpoint`
+(`weights_only=False`, Phase 1 code); they read files inside the run's own folder, not a file
+supplied from another run.
+
+## 5. Resume equivalence (tests)
 
 `test_interrupted_and_resumed_run_equals_uninterrupted_run`, for Stage 1 baseline and Stage 2
 baseline / spectral_loss / dual: 4 iterations straight vs. killed inside iteration 3 and resumed from
@@ -98,7 +136,7 @@ validation log. Learning rates and data order need no saved state: the LR is com
 iteration (`Trainer.set_lr`) and every sample is a function of (seed, sample index).
 GradScaler behaviour on a GPU (fp16 overflow / scale back-off) is not exercised on CPU.
 
-## 5. Cost of the identity calculation (benchmark)
+## 6. Cost of the identity calculation (benchmark)
 
 Raw results and provenance: `results/phase5/stage2_identity_benchmark/` (see its `README.md`).
 Script: `scripts/benchmark_identity.py`. Inputs: DIV2K train 0001-0200 (925.9 MB PNG + 1775.1 MB npy

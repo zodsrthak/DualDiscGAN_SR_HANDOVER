@@ -211,10 +211,14 @@ def software_component():
     import numpy
     import PIL
     import torchvision
-    return {"python": platform.python_version(), "torch": torch.__version__,
-            "torchvision": torchvision.__version__, "numpy": numpy.__version__, "pillow": PIL.__version__,
-            "lpips": _dist_version("lpips"), "opencv": cv2.__version__,
-            "cuda": torch.version.cuda, "cudnn": torch.backends.cudnn.version()}
+    v = {"python": platform.python_version(), "torch": torch.__version__,
+         "torchvision": torchvision.__version__, "numpy": numpy.__version__, "pillow": PIL.__version__,
+         "lpips": _dist_version("lpips"), "opencv": cv2.__version__,
+         "cuda": torch.version.cuda, "cudnn": torch.backends.cudnn.version()}
+    # plain str / int only (torch.__version__ is a str subclass): same value and JSON, and checkpoints
+    # holding the identity stay loadable with torch.load(weights_only=True)
+    return {k: (None if x is None else int(x) if isinstance(x, int) and not isinstance(x, bool) else str(x))
+            for k, x in v.items()}
 
 
 def report_component():
