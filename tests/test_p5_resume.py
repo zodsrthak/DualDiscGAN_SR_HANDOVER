@@ -696,23 +696,31 @@ FINISHED_TAMPER = {
         lambda e, d: (e.records / "done.json").write_text(json.dumps(
             dict(json.load(open(e.records / "done.json")), run_identity_sha256="0" * 64))),
         r"record run_identity_sha256.*\n.*identity stored in final\.pt"),
-    "identity inside final.pt changed (hashes updated)": (
-        lambda e, d: _swap_stored_identity(e, d), r"identity stored in final\.pt .* != record"),
+    # final.pt + final.json changed, record unchanged: refused on the hash, final.pt is NOT loaded
+    "identity inside final.pt changed (final.json updated)": (
+        lambda e, d: _swap_stored_identity(e, d),
+        r"(?s)record final_pt_sha256.*final\.pt was not loaded: there is no matching record, or its hash does not match"),
+    # record's final.pt hash forged too: the (restricted) load happens and the identity check fires
+    "identity inside final.pt changed (final.json and record final.pt hash updated)": (
+        lambda e, d: _swap_stored_identity(e, d, forge_record_hash=True), r"identity stored in final\.pt .* != record"),
     "current inputs changed": (
         lambda e, d: open(e.cfg["spectral_map"]["stats_file"], "a").write("\n"),
         r"current inputs differ .*model\.spectral_stats_sha256"),
 }
 
 
-def _swap_stored_identity(env, d):
-    """Change the identity stored in final.pt and update final.json to match; only the record
-    outside the folder still holds the original identity hash."""
+def _swap_stored_identity(env, d, forge_record_hash=False):
+    """Change the identity stored in final.pt and update final.json to match (and, with
+    forge_record_hash, the record's final.pt hash); the record still holds the original identity hash."""
     ck = torch.load(d / "final.pt", weights_only=False)
     ck["run_identity"]["run"]["limit_images"] = 3
     torch.save(ck, d / "final.pt")
     fj = json.load(open(d / "final.json"))
     fj["sha256"] = sha(d / "final.pt")
     (d / "final.json").write_text(json.dumps(fj))
+    if forge_record_hash:
+        rec = env.records / "done.json"
+        rec.write_text(json.dumps(dict(json.load(open(rec)), final_pt_sha256=fj["sha256"])))
 
 
 @pytest.mark.parametrize("what", sorted(FINISHED_TAMPER))

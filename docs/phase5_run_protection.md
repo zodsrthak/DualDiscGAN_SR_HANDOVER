@@ -1,8 +1,10 @@
 # Phase 5: run protection (checkpoint, resume and completed-run integrity)
 
-Status: Phase 5 rebuild, Stage 2 and its follow-up (owner-approved), Stage 3 (snapshot). Code:
-`pilot/identity.py`, `pilot/records.py`, `pilot/snapshot.py`, `train.py`. Tests:
-`tests/test_p5_resume.py`, `tests/test_p5_snapshot.py` (CPU only, synthetic data).
+Status: Phase 5 rebuild, Stage 2 and its follow-up, Stage 3 (snapshot; owner-approved), Stage 3
+follow-up (restricted loading, mid-run data checks). Code: `pilot/identity.py`, `pilot/records.py`,
+`pilot/snapshot.py`, `train.py`, `utils/checkpoint.py`, `evaluate.py`, `scripts/protect_data.py`.
+Tests: `tests/test_p5_resume.py`, `tests/test_p5_snapshot.py`, `tests/test_p5_hardening.py` (CPU
+only, synthetic data).
 
 ## 1. Run identity (stored in every checkpoint and in final.pt)
 
@@ -115,15 +117,67 @@ restricted loader (`weights_only=True`), to exactly the saved values before its 
 and `final.json` are written. Order: `final.pt` -> read-back -> record -> `final.json`; a crash at any
 point leaves at least `final.json` missing, which the completion check refuses.
 
-**Limits.** Checks run against the bytes and inputs at the moment the run starts: data files hashed
-at start are read again during training (a change in between is detected only at the next resume).
-Which `lambda_f` / `lambda_fft` / `lr_df` values a Stage-2 run may use is checked by
-`pilot/config.py` (wired in by the pilot driver, rebuild Stage 5), not here. Other checkpoint loads
-(`--resume` checkpoints, the finished-run check) still use `utils/checkpoint.load_checkpoint`
-(`weights_only=False`, Phase 1 code); they read files inside the run's own folder, not a file
-supplied from another run.
+**Limits.** Which `lambda_f` / `lambda_fft` / `lr_df` values a Stage-2 run may use is checked by
+`pilot/config.py` (to be wired into the training entry point in a later rebuild stage), not here.
 
-## 5. Resume equivalence (tests)
+## 5. Restricted loading and mid-run data checks (Stage 3 follow-up)
+
+**Restricted loading.** Every checkpoint load uses `torch.load(weights_only=True)`: only tensors and
+plain containers / values are unpickled, so a checkpoint can never run code when it is loaded.
+
+| Load | Where |
+|---|---|
+| `--resume` checkpoints, data-check checkpoints, keep-final check | `utils/checkpoint.load_checkpoint` (raises `CheckpointLoadError`; `train.py` turns it into a refusal) |
+| finished-run check | same, and `final.pt` is only loaded once its hash matches `final.json` AND the record |
+| evaluation (`evaluate.Upscaler`) | `utils/checkpoint.load_checkpoint` |
+| Stage-1 snapshot, `final.pt` read-back | `pilot/snapshot.py`, `train.verify_written` (section 4) |
+| init checkpoint | `models.load_verified_init` (unchanged; already restricted) |
+
+Tests use a checkpoint whose unpickling would create a marker file (shown to work with an
+unrestricted load) in each path; the marker is never created.
+
+**Not restricted (third-party, Phase 1 / 3 code, not changed here):** the VGG-19 weights
+(`losses.py:93`, `torchvision.models.vgg19(weights=...)`) and the LPIPS AlexNet backbone
+(`metrics.py:70`, via `lpips/pretrained_networks.py:59`) are loaded by
+`torch.hub.load_state_dict_from_url`, whose default is `weights_only=False`, from the torch hub
+cache. Their content hashes are in the run identity (`model` component), so a change between runs is
+detected, but the first run trusts the cached files. The LPIPS linear-layer weights
+(`lpips/lpips.py:107`) use PyTorch's default, which is `weights_only=True` in the installed PyTorch.
+Fixing the first two needs a change to `losses.py` and `metrics.py` (load the files with
+`weights_only=True` after checking a pinned SHA-256): proposed, not done.
+
+**Mid-run data checks.** The data component of the run identity (every training / validation image,
+the npy cache, the manifest rows) is hashed again:
+
+1. before every checkpoint is written,
+2. after every validation, before its result is logged,
+3. before `final.pt` and its completed-run record are written.
+
+Any difference stops the run (`InputsChangedError`): that checkpoint, validation entry or
+`final.pt` / record / `final.json` is not written; earlier checkpoints are kept. `--resume` then
+refuses until the original data are restored (start-of-run identity check), and continues normally
+once they are. Measured cost of one check: about 3-4 s warm for the 200-image pilot inputs (section 7,
+data component).
+
+**Read-only data.** Once a run has hashed its inputs, `train.py` removes the write permission of
+every file in its data component (training and validation images, npy cache files,
+`manifest.csv`). `scripts/protect_data.py` does the same for all staged DIV2K files and the
+manifest (called at the end of `scripts/stage_data.sh`, undone at its start; `benchmark/` is never
+touched). Tests attempt real writes as an unprivileged owner of each file (and check that the same
+attempt succeeds on a writable control file); the writes are refused. This only stops ordinary
+processes: a root process (as in this container and on Colab) can still write. Detection is the
+actual control.
+
+**Test isolation.** `tests/conftest.py` points the default completed-run records folder at a pytest
+temporary folder for every test (with its own MonkeyPatch, so a test's `monkeypatch.undo()` cannot
+remove it) and fails any test that changes `results/phase5/run_records/` in the repository.
+
+**Limits.** A change made and undone between two checks is not detected (a test documents this), so
+a batch drawn in between may have used changed data. Files read only at start-up (init checkpoint,
+spectral statistics, VGG / LPIPS weights, code) are not re-hashed during the run; they are held in
+memory and not read again.
+
+## 6. Resume equivalence (tests)
 
 `test_interrupted_and_resumed_run_equals_uninterrupted_run`, for Stage 1 baseline and Stage 2
 baseline / spectral_loss / dual: 4 iterations straight vs. killed inside iteration 3 and resumed from
@@ -136,7 +190,7 @@ validation log. Learning rates and data order need no saved state: the LR is com
 iteration (`Trainer.set_lr`) and every sample is a function of (seed, sample index).
 GradScaler behaviour on a GPU (fp16 overflow / scale back-off) is not exercised on CPU.
 
-## 6. Cost of the identity calculation (benchmark)
+## 7. Cost of the identity calculation (benchmark)
 
 Raw results and provenance: `results/phase5/stage2_identity_benchmark/` (see its `README.md`).
 Script: `scripts/benchmark_identity.py`. Inputs: DIV2K train 0001-0200 (925.9 MB PNG + 1775.1 MB npy

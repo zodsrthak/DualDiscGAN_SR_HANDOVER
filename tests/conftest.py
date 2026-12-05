@@ -10,6 +10,28 @@ sys.path.insert(0, REPO)
 
 from utils.runinfo import load_config  # noqa: E402
 
+REPO_RECORDS = os.path.join(REPO, "results", "phase5", "run_records")
+
+
+def _listing(d):
+    return sorted(os.listdir(d)) if os.path.isdir(d) else None
+
+
+@pytest.fixture(autouse=True)
+def _completed_run_records_never_in_the_repository(tmp_path_factory):
+    """Every test: the default completed-run records folder is a pytest temporary folder (own
+    MonkeyPatch, so a test's monkeypatch.undo() cannot remove it), and the repository's
+    results/phase5/run_records/ must be exactly as before the test."""
+    import pilot.records as rec_mod
+    before = _listing(REPO_RECORDS)
+    mp = pytest.MonkeyPatch()
+    mp.setattr(rec_mod, "DEFAULT_DIR", str(tmp_path_factory.mktemp("default_records")))
+    try:
+        yield
+    finally:
+        mp.undo()
+    assert _listing(REPO_RECORDS) == before, f"a test changed {REPO_RECORDS}"
+
 
 def box_down(hr: np.ndarray, s: int) -> np.ndarray:
     """Exact s x s block mean (float). Used to make synthetic LR whose alignment is checkable."""

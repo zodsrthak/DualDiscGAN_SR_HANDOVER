@@ -30,6 +30,7 @@ import torch
 from data import eval_dataset
 from metrics import LPIPSMetric, haar_hf, psnr_y, rse, ssim_y, tensor_to_uint8
 from models import build_generator, extract_state_dict
+from utils.checkpoint import load_checkpoint
 from utils.imresize import imresize
 from utils.runinfo import env_info, load_config
 
@@ -52,8 +53,7 @@ class Upscaler:
         self.method, self.order, self.device = method, input_order, device
         if method == "rrdb":
             self.g = build_generator(cfg)
-            self.g.load_state_dict(extract_state_dict(torch.load(ckpt, map_location="cpu", weights_only=False)),
-                                   strict=True)
+            self.g.load_state_dict(extract_state_dict(load_checkpoint(ckpt)), strict=True)  # weights_only=True
             self.g.eval().to(device).float()
 
     @torch.no_grad()

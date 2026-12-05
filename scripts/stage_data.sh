@@ -10,6 +10,8 @@ ROOT="${1:-${DATA_ROOT:-./data}}"
 RAW="$ROOT/_raw"
 mkdir -p "$RAW" "$ROOT/DIV2K" "$ROOT/benchmark"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# staged files are kept read-only between stagings (scripts/protect_data.py); writable while staging
+[[ -d "$ROOT/DIV2K" ]] && python3 "$HERE/protect_data.py" --root "$ROOT" --unlock
 
 DIV2K_URL="https://data.vision.ee.ethz.ch/cvl/DIV2K"
 HF_URL="https://huggingface.co/datasets/eugenesiow"
@@ -49,4 +51,5 @@ done
 # Normalise benchmark layout (mod-4 HR crop, verify LR == HR/4) and write the manifest.
 python3 "$HERE/prepare_benchmarks.py" --root "$ROOT"
 python3 "$HERE/make_manifest.py" --root "$ROOT"
+python3 "$HERE/protect_data.py" --root "$ROOT"
 echo "Staging complete: $ROOT"

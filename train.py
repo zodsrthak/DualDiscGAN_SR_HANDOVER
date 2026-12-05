@@ -28,6 +28,14 @@ Run protection (Phase 5, D22; pilot/identity.py):
   this Stage-2 run. The file is read once; the checks and the loaded state use the same bytes.
 - final.pt is read back after writing and must load to exactly the saved values; the hash in the
   record and in final.json is the hash of those read-back bytes.
+- Every checkpoint is loaded with torch.load(weights_only=True) (utils/checkpoint.load_checkpoint):
+  a checkpoint can never run code when loaded. A finished run's final.pt is only loaded once its
+  hash matches final.json and the record.
+- The training and validation data (data component of the run identity) are hashed again before
+  every checkpoint, after every validation (before its log entry) and before final.pt and its
+  record are written; any change stops the run (InputsChangedError) without writing that state.
+  A change that is made and undone between two checks is not detected. Once hashed, the run's data
+  files (images, npy cache, manifest) are made read-only (no effect on a root process).
 
 Data order: the loader index is the GLOBAL iteration (Stage-1 iterations + Stage-2 iteration), so
 every arm sees exactly the same batches, and a resume continues the identical stream.
@@ -47,10 +55,10 @@ import torch
 
 from data import build_train_dataset, eval_dataset, make_train_loader
 from pilot import records
-from pilot.identity import build_identity, compare, identity_sha256
+from pilot.identity import IdentityError, build_identity, compare, data_component, identity_sha256
 from pilot.snapshot import SnapshotError, check_finished, load_verified_snapshot
-from utils.checkpoint import (atomic_save, load_checkpoint, resolve_resume, save_training_state,
-                              sha256_file)
+from utils.checkpoint import (CheckpointLoadError, atomic_save, load_checkpoint, resolve_resume,
+                              save_training_state, sha256_file)
 from utils.runinfo import load_config, write_run_info
 from utils.seed import seed_everything
 
@@ -217,8 +225,19 @@ def verify_finished(run_dir, run_id, records_dir, expected, identity, identity_s
         problems.append(f"no completed-run record {records.record_path(records_dir, run_id)}")
     else:
         problems += records.verify_record(rec, dict(expected, final_pt_sha256=final_sha))
-    if final_sha is not None:
-        stored = load_checkpoint(final_pt).get("run_identity") or {}
+    if final_sha is not None and final_sha == fj.get("sha256") and rec is not None \
+            and final_sha == rec.get("final_pt_sha256"):   # load only the recorded bytes (restricted)
+        try:
+            stored = load_checkpoint(final_pt).get("run_identity") or {}
+        except CheckpointLoadError as e:
+            problems.append(str(e))
+            stored = None
+    else:
+        stored = None
+        if final_sha is not None:
+            problems.append("final.pt was not loaded: there is no matching record, or its hash does not "
+                            "match final.json and the record")
+    if stored is not None:
         stored_sha = identity_sha256(stored)
         if rec is not None and stored_sha != rec.get("run_identity_sha256"):
             problems.append(f"identity stored in final.pt ({stored_sha[:12]}...) != record "
@@ -234,11 +253,45 @@ def verify_finished(run_dir, run_id, records_dir, expected, identity, identity_s
 
 
 # ----------------------------------------------------------------------------- training
+def run_input_files(cfg, train_pairs, val_pairs, cache_files):
+    """Every data file of the run identity's data component (images, npy cache, manifest)."""
+    files = [p for _, hp, lp in list(train_pairs) + list(val_pairs) for p in (hp, lp)]
+    files += [p for paths in (cache_files or {}).values() for p in paths]
+    return files + [os.path.join(cfg["paths"]["data_root"], "manifest.csv")]
+
+
+def make_read_only(paths):
+    """Remove all write permission bits (no effect on a process running as root, e.g. on Colab;
+    the mid-run data check is the actual control). Symlinks are not followed."""
+    for p in paths:
+        st = os.lstat(p)
+        if not os.path.islink(p) and st.st_mode & 0o222:
+            os.chmod(p, st.st_mode & ~0o222)
+
+
+class InputsChangedError(RuntimeError):
+    """Training / validation data changed while the run was in progress."""
+
+
+def check_inputs_unchanged(identity, cfg, train_pairs, val_pairs, cache_files, when):
+    """Hash the data component again and compare it with the run identity (mid-run check)."""
+    try:
+        current = data_component(cfg["paths"]["data_root"], train_pairs, val_pairs, cache_files)
+        diffs = compare(identity["data"], current, "data")
+    except (IdentityError, OSError) as e:
+        diffs = [str(e)]
+    if diffs:
+        raise InputsChangedError(
+            f"training inputs changed during the run ({when}): {len(diffs)} difference(s): "
+            + ", ".join(diffs[:20]) + ". Nothing was saved at this point; earlier checkpoints are kept. "
+            "Restore the original data, then --resume (the data are verified again at the start).")
+
+
 def train(args, cfg):
     try:
         return _train(args, cfg)
-    except (records.RecordError, SnapshotError) as e:   # records / snapshot problems: a clear refusal
-        raise SystemExit(str(e))
+    except (records.RecordError, SnapshotError, CheckpointLoadError, InputsChangedError) as e:
+        raise SystemExit(str(e))                         # a clear refusal / stop, never a silent change
 
 
 def _train(args, cfg):
@@ -282,6 +335,10 @@ def _train(args, cfg):
                               snapshot_path=args.snapshot if args.stage == 2 else None,
                               with_validation=bool(t_cfg["val_every"]))
     identity_sha = identity_sha256(identity)
+    make_read_only(run_input_files(cfg, ds.pairs, val_pairs, cache_files))   # once hashed
+
+    def check_inputs(when):
+        check_inputs_unchanged(identity, cfg, ds.pairs, val_pairs, cache_files, when)
     expected = {"run_id": run_id, "stage": args.stage, "arm": arm, "total_iters": total, "status": "complete",
                 "run_identity_sha256": identity_sha}
     if finished:
@@ -350,6 +407,7 @@ def _train(args, cfg):
 
     def run_validation(stage_iter, **flags):
         v = validate(trainer, cfg, lpips_fn, t_cfg.get("val_limit"))
+        check_inputs(f"after the validation at stage iteration {stage_iter}; its result was not logged")
         v.update(stage_iter=stage_iter, global_iter=offset + stage_iter, expected_images=n_val_expected,
                  complete=v["num_images"] == n_val_expected, **flags)
         with open(val_path, "a") as f:
@@ -394,6 +452,7 @@ def _train(args, cfg):
                                              "g/spec_raw", "it_per_s") if k in rec))
             agg, n_agg, t0 = {}, 0, time.time()
         if done % t_cfg["ckpt_every"] == 0 or done == total:
+            check_inputs(f"before the checkpoint at stage iteration {done}")
             save_training_state(run_dir, done, {"stage_iter": done, "global_offset": offset,
                                                 "run_identity": identity, "trainer": trainer.state_dict()})
         if t_cfg["val_every"] and (done % t_cfg["val_every"] == 0 or done == total):
@@ -403,6 +462,7 @@ def _train(args, cfg):
     final_state = {"stage_iter": total, "global_offset": offset, "run_identity": identity,
                    "trainer": trainer.state_dict()}
     final = os.path.join(run_dir, "final.pt")
+    check_inputs("before final.pt and its completed-run record are written")
     old_rec = records.read_record(records_dir, run_id)
     if (old_rec is not None and os.path.exists(final) and sha256_file(final) == old_rec.get("final_pt_sha256")
             and not records.verify_record(old_rec, dict(expected, final_pt_sha256=old_rec["final_pt_sha256"]))
