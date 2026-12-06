@@ -83,14 +83,17 @@ def l1_loss(sr, hr):
 
 class VGGLoss(nn.Module):
     """L1 distance between VGG-19 conv5_4 features (BEFORE the ReLU) of to_vgg(SR) and to_vgg(HR).
-    torchvision VGG-19 IMAGENET1K_V1 weights, frozen, eval mode."""
+    torchvision VGG-19 IMAGENET1K_V1 weights (SHA-256 pinned, loaded with weights_only=True by
+    utils/pretrained.py), frozen, eval mode."""
 
     CONV5_4 = 34  # index of conv5_4 in torchvision vgg19().features; features[:35] ends with it
 
     def __init__(self, weights="IMAGENET1K_V1"):
         super().__init__()
-        from torchvision.models import vgg19
-        feats = vgg19(weights=weights).features[: self.CONV5_4 + 1]
+        from utils.pretrained import vgg19_imagenet
+        if weights != "IMAGENET1K_V1":
+            raise ValueError(f"VGGLoss supports only the pinned IMAGENET1K_V1 weights, not {weights!r}")
+        feats = vgg19_imagenet().features[: self.CONV5_4 + 1]
         assert isinstance(feats[-1], nn.Conv2d) and feats[-1].out_channels == 512
         self.features = feats.eval()
         for p in self.features.parameters():

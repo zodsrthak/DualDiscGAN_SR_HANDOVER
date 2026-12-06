@@ -369,8 +369,8 @@ def test_changed_lpips_linear_weights_refuse_resume(env, monkeypatch):
 
 EXPECTED_CODE_GRAPH = ["data.py", "evaluate.py", "losses.py", "metrics.py", "models.py", "pilot/__init__.py",
                        "pilot/identity.py", "pilot/records.py", "pilot/snapshot.py", "train.py", "trainer.py", "utils/__init__.py",
-                       "utils/checkpoint.py", "utils/color.py", "utils/imresize.py", "utils/runinfo.py",
-                       "utils/runrecord.py", "utils/seed.py"]
+                       "utils/checkpoint.py", "utils/color.py", "utils/imresize.py", "utils/pretrained.py",
+                       "utils/runinfo.py", "utils/runrecord.py", "utils/seed.py"]
 
 
 def test_code_identity_is_the_complete_import_graph():

@@ -66,8 +66,10 @@ def ssim_y(sr, hr, border=4) -> float:
 # ----------------------------------------------------------------------------- LPIPS
 class LPIPSMetric:
     def __init__(self, net="alex", device="cpu"):
-        import lpips
-        self.fn = lpips.LPIPS(net=net, version="0.1", verbose=False).to(device).eval()
+        from utils.pretrained import lpips_alex   # pinned weights, weights_only=True
+        if net != "alex":
+            raise ValueError(f"LPIPSMetric supports only the pinned 'alex' network, not {net!r}")
+        self.fn = lpips_alex().to(device).eval()
         self.device = device
 
     @torch.no_grad()

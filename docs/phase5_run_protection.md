@@ -1,10 +1,11 @@
 # Phase 5: run protection (checkpoint, resume and completed-run integrity)
 
-Status: Phase 5 rebuild, Stage 2 and its follow-up, Stage 3 (snapshot; owner-approved), Stage 3
-follow-up (restricted loading, mid-run data checks). Code: `pilot/identity.py`, `pilot/records.py`,
-`pilot/snapshot.py`, `train.py`, `utils/checkpoint.py`, `evaluate.py`, `scripts/protect_data.py`.
-Tests: `tests/test_p5_resume.py`, `tests/test_p5_snapshot.py`, `tests/test_p5_hardening.py` (CPU
-only, synthetic data).
+Status: Phase 5 rebuild, Stage 2 and its follow-up, Stage 3 (snapshot) and its follow-up
+(restricted loading, mid-run data checks; owner-approved), pinned pretrained weights. Code:
+`pilot/identity.py`, `pilot/records.py`, `pilot/snapshot.py`, `train.py`, `utils/checkpoint.py`,
+`utils/pretrained.py`, `evaluate.py`, `losses.py`, `metrics.py`, `scripts/protect_data.py`. Tests:
+`tests/test_p5_resume.py`, `tests/test_p5_snapshot.py`, `tests/test_p5_hardening.py`,
+`tests/test_p5_pretrained.py` (CPU only, synthetic data, no network).
 
 ## 1. Run identity (stored in every checkpoint and in final.pt)
 
@@ -28,12 +29,13 @@ different GPU model is allowed (the new model is recorded in the resumed checkpo
 ## 2. Code identity: dependency-graph audit
 
 `pilot.identity.code_files()` follows every `import` statement (module level and inside functions,
-including parent packages) from `train.py` through the repository. The graph is 18 files (17 at the Stage 2 follow-up; Stage 3
-added `pilot/snapshot.py`), all hashed, none excluded:
+including parent packages) from `train.py` through the repository. The graph is 19 files (17 at the Stage 2 follow-up; Stage 3
+added `pilot/snapshot.py`, the pinned-weights change `utils/pretrained.py`), all hashed, none excluded:
 
 `data.py, evaluate.py, losses.py, metrics.py, models.py, pilot/__init__.py, pilot/identity.py,
 pilot/records.py, pilot/snapshot.py, train.py, trainer.py, utils/__init__.py, utils/checkpoint.py,
-utils/color.py, utils/imresize.py, utils/runinfo.py, utils/runrecord.py, utils/seed.py`
+utils/color.py, utils/imresize.py, utils/pretrained.py, utils/runinfo.py, utils/runrecord.py,
+utils/seed.py`
 
 - `utils/imresize.py` (bicubic upscaler; not used by training validation) and `utils/runinfo.py`
   (config parsing, run records) are included as requested. `utils/runrecord.py` and
@@ -132,19 +134,32 @@ plain containers / values are unpickled, so a checkpoint can never run code when
 | evaluation (`evaluate.Upscaler`) | `utils/checkpoint.load_checkpoint` |
 | Stage-1 snapshot, `final.pt` read-back | `pilot/snapshot.py`, `train.verify_written` (section 4) |
 | init checkpoint | `models.load_verified_init` (unchanged; already restricted) |
+| VGG-19, LPIPS AlexNet backbone, LPIPS linear weights | `utils/pretrained.py` (below) |
 
 Tests use a checkpoint whose unpickling would create a marker file (shown to work with an
 unrestricted load) in each path; the marker is never created.
 
-**Not restricted (third-party, Phase 1 / 3 code, not changed here):** the VGG-19 weights
-(`losses.py:93`, `torchvision.models.vgg19(weights=...)`) and the LPIPS AlexNet backbone
-(`metrics.py:70`, via `lpips/pretrained_networks.py:59`) are loaded by
-`torch.hub.load_state_dict_from_url`, whose default is `weights_only=False`, from the torch hub
-cache. Their content hashes are in the run identity (`model` component), so a change between runs is
-detected, but the first run trusts the cached files. The LPIPS linear-layer weights
-(`lpips/lpips.py:107`) use PyTorch's default, which is `weights_only=True` in the installed PyTorch.
-Fixing the first two needs a change to `losses.py` and `metrics.py` (load the files with
-`weights_only=True` after checking a pinned SHA-256): proposed, not done.
+**Pinned pretrained weights (`utils/pretrained.py`).** torchvision and lpips would load these with
+`torch.hub.load_state_dict_from_url` (default `weights_only=False`); they are now loaded by
+`utils/pretrained.py` instead, without changing any installed package:
+
+| File | Used by | SHA-256 (size) |
+|---|---|---|
+| `vgg19-dcbb9e9d.pth` (torch hub cache, `download.pytorch.org/models/`) | `losses.VGGLoss` | `dcbb9e9dad569fff7a846263a77324fc34978fea2bfb039c012d710e1776ae44` (574,673,361) |
+| `alexnet-owt-7be5be79.pth` (same) | `metrics.LPIPSMetric` backbone | `7be5be791159472b1fbf3c69796f7cb30dca7ad8466c2df70058c37116cdee02` (244,408,911) |
+| `lpips/weights/v0.1/alex.pth` (lpips 0.1.4 package) | `metrics.LPIPSMetric` linear layers | `df73285e35b22355a2df87cdb6b70b343713b667eddbda73e1977e0c860835c0` (6,009) |
+
+Each file is read once; those bytes must match the pinned SHA-256 and size before anything is
+deserialised, then `torch.load(weights_only=True)`; there is no unrestricted fallback. Every key,
+shape and dtype is checked explicitly against the expected layout (the torchvision VGG-19 model, a
+fixed AlexNet layout, the lpips slices, the five LPIPS linear layers) before values are copied; another
+lpips version is refused. A missing hub file is downloaded to a temporary file, verified, and only
+then moved into the cache; a wrong or failed download leaves nothing. A cached file with the wrong
+hash is refused and left as it is. The models are built with the same constructors as torchvision /
+lpips use: parameters, outputs, LPIPS values and the global RNG state afterwards are bit-identical to
+the previous loading (tests), and peak CPU memory is unchanged for VGG-19 (+13 MB for LPIPS).
+Pin sources (2026-12-05): the cached files, a fresh download from the official URLs (identical),
+torchvision's hash prefix in the file names, and the official lpips-0.1.4 wheel from PyPI (identical).
 
 **Mid-run data checks.** The data component of the run identity (every training / validation image,
 the npy cache, the manifest rows) is hashed again:
