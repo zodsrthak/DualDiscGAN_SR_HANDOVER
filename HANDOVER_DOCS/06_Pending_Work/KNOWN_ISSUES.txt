@@ -1,0 +1,67 @@
+=====================================================================
+  KNOWN ISSUES AND LIMITATIONS (at handover, 2026-12-06)
+=====================================================================
+
+1. Phase 5 work is UNCOMMITTED.
+   Stage 4 and Stage 5 Groups 1-3 exist only as uncommitted changes (12
+   modified files + 6 new files). The owner has not yet approved Group 3
+   and instructed that nothing be committed yet. See
+   01_Project_Code/GIT_COLLABORATION.txt for recording it on your own branch.
+
+2. Widening and recovery runs cannot be started yet.
+   train.py refuses every widening lambda and every recovery rerun,
+   because their authorization from the selection decision is not
+   implemented yet (Groups 4 and 5). Selection only checks widening values
+   and order; it doesn't yet check that a widening run was authorized
+   by an earlier decision. Recovery runs are linked to their original run
+   only by lambda_f for now.
+
+3. Run folders cannot be moved (path portability).
+   A completed run is verified at the absolute folder path stored in its
+   record. If runs are made on Colab and copied to another computer at a
+   different path, verification/selection will refuse them. Not decided
+   yet: keep the same absolute path, run selection where the runs are, or
+   add a verified path remapping. Part of Group 8.
+
+4. Selection needs a clean committed source revision.
+   The selection only accepts runs made from one clean commit, and must
+   itself run from that commit. Not possible until the code is committed.
+
+5. Two selection cases have no approved rule yet.
+   - every lambda of an arm excluded -> reported as "owner decision required";
+   - a missing baseline or grid run -> "NOT FINAL" (not "REFUSED").
+   Also open: whether REFUSED decisions should be written as records
+   (they currently are).
+
+6. Run IDs are not canonical yet.
+   Deterministic run IDs (mode, stage, arm, lambda, run type, widening
+   step / original run) are planned for Group 4.
+
+7. Evidence anchor depends on people.
+   The tamper-evidence of the evidence branch relies on the owner keeping
+   each reported evidence commit hash outside the repository.
+
+8. Earlier test-set file reads (documented in docs/deviations.md D22).
+   Earlier test runs on main read BSD100/Urban100 file headers/hashes for
+   data integrity only (no model output or metric). On this branch the 4
+   tests that can open those files have no opt-in guard. They must be
+   deselected on the command line (see IMPORTANT_WARNINGS.txt item 3).
+
+9. The DIV2K-only download commands in INSTALLATION.txt were not executed
+   during the handover. The original data staging used scripts/stage_data.sh.
+
+10. Old Colab material.
+   The Phase 2/3 GPU-validation notebook (notebooks/gpu_validation_colab.py)
+   was for validation only. No Colab notebook for the pilot exists on this
+   branch. branch main contains an older, superseded first Phase 5
+   implementation (scripts/run_pilot.py, notebooks/pilot_colab.py, ...)
+   that is NOT used.
+
+11. selection.py is not yet part of train.py's import graph, so it is not
+   yet in the code fingerprint of runs (comes with Group 4).
+
+12. Large Phase 2 image outputs are not included.
+   About 545 MB of per-image output images from the Phase 2 audit are
+   excluded from Git (.gitignore) and from this package. They can be
+   regenerated with the Phase 2 audit scripts. The summaries, CSVs and
+   contact sheets ARE included.

@@ -1,11 +1,13 @@
 # Phase 5: run protection (checkpoint, resume and completed-run integrity)
 
 Status: Phase 5 rebuild, Stage 2 and its follow-up, Stage 3 (snapshot) and its follow-up
-(restricted loading, mid-run data checks; owner-approved), pinned pretrained weights. Code:
-`pilot/identity.py`, `pilot/records.py`, `pilot/snapshot.py`, `train.py`, `utils/checkpoint.py`,
-`utils/pretrained.py`, `evaluate.py`, `losses.py`, `metrics.py`, `scripts/protect_data.py`. Tests:
-`tests/test_p5_resume.py`, `tests/test_p5_snapshot.py`, `tests/test_p5_hardening.py`,
-`tests/test_p5_pretrained.py` (CPU only, synthetic data, no network).
+(restricted loading, mid-run data checks; owner-approved), pinned pretrained weights, Stage 4
+(pilot / smoke settings enforced by `train.py`, section 8; cache content check). Code:
+`pilot/config.py`, `pilot/identity.py`, `pilot/records.py`, `pilot/snapshot.py`, `train.py`,
+`utils/checkpoint.py`, `utils/pretrained.py`, `evaluate.py`, `losses.py`, `metrics.py`,
+`scripts/protect_data.py`. Tests: `tests/test_p5_resume.py`, `tests/test_p5_snapshot.py`,
+`tests/test_p5_hardening.py`, `tests/test_p5_pretrained.py`, `tests/test_p5_enforcement.py`
+(CPU only, synthetic data, no network).
 
 ## 1. Run identity (stored in every checkpoint and in final.pt)
 
@@ -13,7 +15,7 @@ Content SHA-256 hashes, never names, sizes or dates:
 
 | Component | Contents | Compared on resume |
 |---|---|---|
-| `run` | stage, arm, iterations, number of training images, validation on/off | yes |
+| `run` | mode (smoke / pilot / test), stage, arm, recovery rerun or not, iterations, number of training images, validation on/off (identity version 3) | yes |
 | `config_sha256` | the full parsed config without paths and loader worker count | yes |
 | `preprocessing_sha256` | scale, seed, `data` section | yes |
 | `model` | architecture settings; init checkpoint file (Stage 1); spectral-statistics file; VGG-19 weights; AlexNet and LPIPS weights (if validation is on) | yes |
@@ -29,10 +31,11 @@ different GPU model is allowed (the new model is recorded in the resumed checkpo
 ## 2. Code identity: dependency-graph audit
 
 `pilot.identity.code_files()` follows every `import` statement (module level and inside functions,
-including parent packages) from `train.py` through the repository. The graph is 19 files (17 at the Stage 2 follow-up; Stage 3
-added `pilot/snapshot.py`, the pinned-weights change `utils/pretrained.py`), all hashed, none excluded:
+including parent packages) from `train.py` through the repository. The graph is 20 files (17 at the Stage 2 follow-up; Stage 3
+added `pilot/snapshot.py`, the pinned-weights change `utils/pretrained.py`, Stage 4 `pilot/config.py`),
+all hashed, none excluded:
 
-`data.py, evaluate.py, losses.py, metrics.py, models.py, pilot/__init__.py, pilot/identity.py,
+`data.py, evaluate.py, losses.py, metrics.py, models.py, pilot/__init__.py, pilot/config.py, pilot/identity.py,
 pilot/records.py, pilot/snapshot.py, train.py, trainer.py, utils/__init__.py, utils/checkpoint.py,
 utils/color.py, utils/imresize.py, utils/pretrained.py, utils/runinfo.py, utils/runrecord.py,
 utils/seed.py`
@@ -49,7 +52,6 @@ Deliberately NOT in the code identity (outside the import graph):
 | File(s) | Reason |
 |---|---|
 | `tests/`, `notebooks/`, `scripts/` | never executed by a training run |
-| `pilot/config.py` | validates a config before a run (Stage 1); the config values it checks are hashed in `config_sha256` |
 | `configs/*.yaml` | the parsed config is hashed, not the file text (a comment-only edit does not block a resume) |
 | `scripts/stage_data.sh` | produces the data; the data files themselves are hashed |
 | third-party packages | covered by the `software` versions, not by file hashes |
@@ -241,3 +243,62 @@ the in-memory SHA-256 throughput measured here (about 1.3 GB/s): with the data o
 local disk (rebuild Stage 8), expect seconds to tens of seconds per start, and up to a few minutes on
 the first read after staging; reading the data from a Google Drive mount would be substantially
 slower. To be replaced by a measurement in the approved GPU smoke test.
+
+## 8. Approved pilot / smoke settings enforced by the entry point (Stage 4)
+
+Every training run names its mode (`--mode smoke` or `--mode pilot`; the command line offers no
+other). Before anything is created (no run folder, npy cache file, read-only change, checkpoint,
+model, optimizer or record), `train.check_run_request` checks the whole request with
+`pilot.config.validate_run_request` and lists every problem at once:
+
+| Checked | Pilot | Smoke |
+|---|---|---|
+| stage / arm | Stage 1 = baseline; Stage 2 = baseline, dual or spectral_loss | Stage 1 = baseline; Stage 2 = `pilot.smoke.arm` (dual) only |
+| `--iters` | exactly `pilot.stage1_iters` / `pilot.stage2_iters` (2,000 / 4,000) | exactly `pilot.smoke.stage1_iters` / `stage2_iters` (10 / 10) |
+| `--limit-images` | exactly `pilot.num_images` (200) | the same |
+| `--stage1-iters` (Stage 2) | `pilot.stage1_iters` | `pilot.smoke.stage1_iters` |
+| config keys | every key known (APPROVED or OTHER_KEYS); unknown or missing keys refused | the same |
+| approved values | all unchanged (learning rates, lambda_s, ramp, LR schedule, validation, batch, seed, pilot section, ...) | the same, except `train.val_every` = 10, `ckpt_every` = 5, `log_every` = 5 (integers; `pilot.config.SMOKE_BOOKKEEPING`, the run list of the authorized M8 commit 588e9b7) and `train.val_limit` = 5 |
+| main-run lengths (`train.stage1_iters`, `stage2_iters`, `fallback_l1_iters`) | unchanged repository values (not used by these runs) | the same |
+| the arm's lambda | a grid value, or a widening value **authorized** by the selection procedure (P6) | grid values only |
+| the other arm's lambda | a grid value (unused) | the same |
+| `--recovery` (lr_df = 2.5e-5) | Stage-2 dual only, and only **authorized** by the selection procedure (P7) | never |
+| records folder | not the official smoke folder | not the official pilot folder |
+| operational keys (paths, loader workers) | type only | type only |
+
+**Authorizations are fail-closed.** `validate_run_request` accepts a widening value only if the
+caller passes it in `widening=` and a recovery rerun only with `recovery_authorized=True`. These
+authorizations must come from the frozen selection procedure (P4-P7) applied to verified run
+evidence; that procedure is not implemented on this branch yet, so `train.py` passes none: every
+widening value and every recovery rerun is refused today (a test pins this).
+
+**Smoke and pilot cannot be mixed.** The mode and the recovery flag are part of the run identity
+(`run.mode`, `run.recovery`) and of the completed-run record (`mode` is a key field):
+- `--resume` with another mode is refused (identity difference);
+- a Stage-1 snapshot of another mode, or of a recovery run, is refused (`pilot/snapshot.py`: the
+  record must name the same mode; `run.mode` is not among the identity parts that may differ);
+- smoke records go to `results/phase5/smoke_run_records/`, pilot records to
+  `results/phase5/run_records/`; a run may not write to the other mode's official folder or to any
+  folder inside it;
+- the Stage-2 snapshot check also requires the Stage-2 identity to name a valid mode.
+
+**Test mode.** The test suite calls `train.train()` directly with tiny synthetic configs that are
+not approved pilot configs; those calls use mode `test` (Python API only). A test run is never
+validated against the approved settings, but it may not use either official records folder and its
+identity says `test`, so it can never start, resume or stand in for a smoke or pilot run.
+`tests/conftest.py` redirects both default records folders and asserts both repository folders are
+unchanged after every test.
+
+**Not a mode yet.** The main (final) training runs: their lengths and selected lambdas are not
+fixed until the pilot is evaluated. `--data-check` (Phase 1 loader check; no model, no record) is
+unchanged; it refuses `--mode` and `--recovery`, which are training options.
+
+**npy cache content.** The training loop reads the npy cache, not the PNG files. After the run
+identity has verified the PNG files against `data/manifest.csv`, and before anything is created
+(run folder, read-only change, model, checkpoint), every cache file used by the run is compared with
+the decoded image it must hold (`train.verify_cache`: dtype, shape and every value). A stale or
+edited cache file stops the run (`CacheMismatchError`), whether the run is fresh or resumed; a
+changed PNG is still reported by the manifest check first. A cache file that is not a readable plain
+npy array (truncated, not an npy file, or a pickled object array, which is never loaded) is refused
+the same way, before the loader opens it. Remedy: delete the listed cache files (they are rebuilt
+from the verified PNGs).

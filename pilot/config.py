@@ -6,9 +6,22 @@ change here, a deviation entry and the owner's approval.
 
     from pilot.config import validate_config
     validate_config(cfg)                    # base config: raises PilotConfigError listing every problem
-    validate_run_config(cfg, run)           # the config of one pilot / smoke run (see below)
+    validate_run_config(cfg, mode, arm)     # the config of one pilot / smoke run (see below)
+    validate_run_request(cfg, mode=..., stage=..., arm=..., total_iters=..., limit_images=...,
+                         stage1_iters=..., recovery=...)   # everything train.py is asked to run
 
-Values that do not affect results (paths, number of loader workers) are not checked.
+train.py calls validate_run_request() before it creates or changes anything (run folder, cache,
+checkpoint, optimizer, record); a refused run leaves no trace.
+
+Every key of the config must be known: an APPROVED key, or one of OTHER_KEYS (operational keys
+whose values do not affect results, the two pilot-tuned lambdas, and the main-run lengths, which a
+pilot / smoke run does not use and must leave unchanged). Values that do not affect results (paths,
+number of loader workers) are only type-checked.
+
+Widening values (P6) and D_f-collapse recovery reruns (P7) are only accepted when the caller passes
+an authorization produced by the frozen selection procedure (widening=..., recovery_authorized=True).
+train.py has no such authorization source yet (the selection procedure over verified run evidence is
+a later stage), so it passes none: today every widening value and every recovery rerun is refused.
 """
 
 INIT_SHA256 = "f372b59f22929e1bc83fa58d78215c96f976de3b2eaeee736da1b348913da6cc"
@@ -108,10 +121,37 @@ APPROVED = {
 }
 
 # Sections whose keys must be exactly the approved ones (no extra, possibly misspelt, keys).
+# (Since Stage 4 every section is closed: see OTHER_KEYS.)
 CLOSED_SECTIONS = ("pilot", "budget")
+
+# Keys a config may hold besides APPROVED. Their values are checked as noted, not against APPROVED.
+OPERATIONAL_KEYS = {   # do not affect results; type-checked only (file CONTENTS are in the run identity)
+    **{f"paths.{k}": str for k in ("data_root", "cache_root", "runs_root", "div2k_train_hr", "div2k_train_lr",
+                                   "div2k_valid_hr", "div2k_valid_lr", "bsd100_hr", "bsd100_lr",
+                                   "urban100_hr", "urban100_lr")},
+    "generator.init_checkpoint": str,
+    "generator.external_esrgan": str,
+    "spectral_map.stats_file": str,
+    "data.num_workers": int,
+}
+TUNED_KEYS = ("loss.lambda_f", "loss.lambda_fft")   # checked per arm by validate_run_config
+# Main-run settings a pilot / smoke run does not use (its length is passed as --iters and checked
+# against pilot.* below). Pinned to the repository values so that a pilot or smoke config cannot
+# carry an unnoticed change; these are NOT approvals of the main-run lengths.
+UNUSED_IN_PILOT = {"train.stage1_iters": 30000, "train.stage2_iters": 20000, "train.fallback_l1_iters": 30000}
+OTHER_KEYS = set(OPERATIONAL_KEYS) | set(TUNED_KEYS) | set(UNUSED_IN_PILOT)
+
+MODES = ("smoke", "pilot")
+ARMS = ("baseline", "spectral_loss", "dual")
 
 # Keys a SMOKE run may set differently (bookkeeping only; never a model, loss or data setting).
 SMOKE_MAY_CHANGE = ("train.val_every", "train.val_limit", "train.ckpt_every", "train.log_every")
+# ...and the exact values it must set them to (integers). Source: the M8 smoke run list of the owner-
+# authorized commit 588e9b7 (main, scripts/run_pilot.py plan_runs: val_every = the smoke stage length
+# (10 in both stages), ckpt_every 5, log_every 5) and pilot.smoke.val_limit (5 DIV2K val images).
+# The owner's M8 authorization (2026-12-04) named that commit and the 10 + 10 iterations, dual arm and
+# 5 validation images; these keys are not in configs/default.yaml, so they are fixed here.
+SMOKE_BOOKKEEPING = {"train.val_every": 10, "train.ckpt_every": 5, "train.log_every": 5}
 
 ARM_LAMBDA_KEY = {"dual": "lambda_f", "spectral_loss": "lambda_fft"}
 
@@ -164,10 +204,23 @@ def problems(cfg, allowed_to_differ=()):
             continue
         if not same(got, want):
             out.append(f"{key}: {got!r} != approved {want!r}")
-    for section in CLOSED_SECTIONS:
-        if section in cfg:
-            extra = [k for k in _flat_keys(cfg[section], section) if k not in APPROVED]
-            out += [f"{k}: not an approved key" for k in extra]
+    if not isinstance(cfg, dict):
+        return [f"config is a {type(cfg).__name__}, not a mapping"]
+    flat = [k for section, node in cfg.items() for k in _flat_keys(node, str(section))]
+    out += [f"{k}: not an approved key" for k in flat if k not in APPROVED and k not in OTHER_KEYS]
+    for key, typ in OPERATIONAL_KEYS.items():
+        try:
+            got = get(cfg, key)
+        except KeyError:
+            out.append(f"{key}: missing")
+            continue
+        if not isinstance(got, typ) or isinstance(got, bool) or (typ is int and got < 0) or (typ is str and not got):
+            out.append(f"{key}: {got!r} is not a valid {'non-negative integer' if typ is int else 'path'}")
+    for key in TUNED_KEYS:
+        try:
+            get(cfg, key)
+        except KeyError:
+            out.append(f"{key}: missing")
     return out
 
 
@@ -184,13 +237,15 @@ def allowed_lambdas(arm):
     return APPROVED[f"pilot.{key}_grid"] + APPROVED[f"pilot.widen.{key}.below"] + APPROVED[f"pilot.widen.{key}.above"]
 
 
-def validate_run_config(cfg, mode, arm, recovery=False):
+def validate_run_config(cfg, mode, arm, recovery=False, allowed=None):
     """The full config of ONE run (base config + its --set overrides).
 
     mode     : "pilot" or "smoke"
     arm      : "baseline" (also Stage 1), "dual" or "spectral_loss"
     recovery : True only for a D_f-collapse recovery rerun (dual): lr_df = recovery_lr_df.
-    The arm's own lambda must be a grid or widening value; the other arm's lambda keeps its default
+    allowed  : the lambda values this run may use for its arm (default: grid + every widening value;
+               validate_run_request passes only the grid plus authorized widening values).
+    The arm's own lambda must be one of `allowed`; the other arm's lambda must keep a grid value
     and is never used by this arm.
     """
     if mode not in ("pilot", "smoke"):
@@ -201,22 +256,130 @@ def validate_run_config(cfg, mode, arm, recovery=False):
     skip |= {"loss.lambda_f", "loss.lambda_fft"}  # checked below
     if recovery:
         skip.add("optim.lr_df")
+    if arm not in ARMS:
+        raise PilotConfigError(f"unknown arm {arm!r}")
     p = problems(cfg, allowed_to_differ=skip)
+    if not isinstance(cfg, dict):
+        raise PilotConfigError("; ".join(p))
+    missing = object()
+
+    def val_of(dotted):
+        try:
+            return get(cfg, dotted)
+        except KeyError:
+            p.append(f"{dotted}: missing")
+            return missing
     if mode == "smoke":
-        t = cfg["train"]
-        for k in ("val_every", "ckpt_every", "log_every"):
-            if not (isinstance(t[k], int) and not isinstance(t[k], bool) and t[k] > 0):
-                p.append(f"train.{k}: {t[k]!r} must be a positive integer")
-        if not same(t["val_limit"], APPROVED["pilot.smoke.val_limit"]):
-            p.append(f"train.val_limit: {t['val_limit']!r} != smoke value {APPROVED['pilot.smoke.val_limit']}")
-    if recovery and not same(cfg["optim"]["lr_df"], APPROVED["pilot.recovery_lr_df"]):
-        p.append(f"optim.lr_df: {cfg['optim']['lr_df']!r} != recovery value {APPROVED['pilot.recovery_lr_df']}")
+        for key, want in SMOKE_BOOKKEEPING.items():
+            v = val_of(key)
+            if v is not missing and not (isinstance(v, int) and not isinstance(v, bool) and v == want):
+                p.append(f"{key}: {v!r} != smoke value {want} (an integer)")
+        v = val_of("train.val_limit")
+        if v is not missing and not same(v, APPROVED["pilot.smoke.val_limit"]):
+            p.append(f"train.val_limit: {v!r} != smoke value {APPROVED['pilot.smoke.val_limit']}")
+    if recovery:
+        v = val_of("optim.lr_df")
+        if v is not missing and not same(v, APPROVED["pilot.recovery_lr_df"]):
+            p.append(f"optim.lr_df: {v!r} != recovery value {APPROVED['pilot.recovery_lr_df']}")
     for a, key in ARM_LAMBDA_KEY.items():
-        val = cfg["loss"][key]
+        val = val_of(f"loss.{key}")
+        if val is missing:
+            continue
         if a == arm:
-            if not any(same(val, x) for x in allowed_lambdas(a)):
-                p.append(f"loss.{key}: {val!r} is not an approved grid or widening value")
+            ok = allowed_lambdas(a) if allowed is None else allowed
+            if not any(same(val, x) for x in ok):
+                grid = APPROVED[f"pilot.{key}_grid"]
+                why = ("a widening value needs an authorization from the pilot selection procedure (P6)"
+                       if any(same(val, x) for x in allowed_lambdas(a)) and not any(same(val, x) for x in grid)
+                       else "not an approved grid or widening value")
+                p.append(f"loss.{key}: {val!r} is not allowed for this run: {why}")
         elif not any(same(val, x) for x in APPROVED[f"pilot.{key}_grid"]):
             p.append(f"loss.{key}: {val!r} (unused by this arm) must keep a grid value")
     if p:
         raise PilotConfigError(f"{mode} run config for arm {arm!r} is not approved:\n  " + "\n  ".join(p))
+
+
+def _int(x):
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
+def validate_run_request(cfg, *, mode, stage, arm, total_iters, limit_images, stage1_iters=None,
+                         recovery=False, widening=(), recovery_authorized=False):
+    """Everything one train.py run is asked to do, checked before anything is created.
+
+    mode / stage / arm      smoke or pilot; Stage 1 is the shared baseline; a smoke Stage 2 uses
+                            pilot.smoke.arm only
+    total_iters             exactly pilot.stage{1,2}_iters (pilot) or pilot.smoke.stage{1,2}_iters (smoke)
+    limit_images            exactly pilot.num_images (both modes; the smoke run uses the pilot data)
+    stage1_iters            Stage 2: the Stage-1 length of the same mode; Stage 1: absent
+    lambdas                 the arm's own lambda from the grid, or a widening value listed in
+                            `widening` (an authorization of the selection procedure, P6); smoke runs
+                            use grid values only
+    recovery                pilot mode, Stage 2, dual only, and only with recovery_authorized=True (the
+                            original run's D_f collapse established by the selection procedure, P7)
+    config                  validate_run_config (every key known; every approved value unchanged
+                            except the smoke bookkeeping keys, which must hold exactly
+                            SMOKE_BOOKKEEPING and pilot.smoke.val_limit)
+    Raises PilotConfigError listing every problem.
+    """
+    p = []
+    if mode not in MODES:
+        raise PilotConfigError(f"mode {mode!r} is not one of {MODES}")
+    if not (_int(stage) and stage in (1, 2)):
+        raise PilotConfigError(f"stage {stage!r} is not 1 or 2")
+    if arm not in ARMS:
+        raise PilotConfigError(f"arm {arm!r} is not one of {ARMS}")
+    if stage == 1 and arm != "baseline":
+        p.append(f"arm {arm!r}: Stage 1 is the shared G + D_s run (baseline)")
+    if mode == "smoke" and stage == 2 and arm != APPROVED["pilot.smoke.arm"]:
+        p.append(f"arm {arm!r}: a smoke Stage 2 uses arm {APPROVED['pilot.smoke.arm']!r} only")
+    src = "pilot.smoke" if mode == "smoke" else "pilot"
+    want_total = APPROVED[f"{src}.stage{stage}_iters"]
+    if not (_int(total_iters) and total_iters == want_total):
+        p.append(f"iterations {total_iters!r} != {src}.stage{stage}_iters = {want_total} (pass --iters {want_total})")
+    if not (_int(limit_images) and limit_images == APPROVED["pilot.num_images"]):
+        p.append(f"training images {limit_images!r} != pilot.num_images = {APPROVED['pilot.num_images']} "
+                 f"(pass --limit-images {APPROVED['pilot.num_images']})")
+    want_s1 = APPROVED[f"{src}.stage1_iters"]
+    if stage == 2 and not (_int(stage1_iters) and stage1_iters == want_s1):
+        p.append(f"Stage-1 snapshot iterations {stage1_iters!r} != {src}.stage1_iters = {want_s1} "
+                 f"(pass --stage1-iters {want_s1})")
+    if stage == 1 and stage1_iters is not None:
+        p.append("--stage1-iters is a Stage-2 option")
+    if not isinstance(recovery, bool):
+        p.append(f"recovery {recovery!r} is not True / False")
+    elif recovery:
+        if mode != "pilot" or stage != 2 or arm != "dual":
+            p.append("a recovery rerun exists only for a pilot Stage-2 dual run")
+        elif not recovery_authorized:
+            p.append("a recovery rerun needs the selection procedure's finding that the original run with this "
+                     "lambda_f collapsed (P7); no such authorization was given, so it is refused")
+    for key, val in UNUSED_IN_PILOT.items():
+        try:
+            got = get(cfg, key)
+        except KeyError:
+            continue                     # reported as missing below
+        if not same(got, val):
+            p.append(f"{key}: {got!r} != {val!r} (a main-run setting; a {mode} run must leave it unchanged)")
+    allowed = None
+    if arm in ARM_LAMBDA_KEY:
+        key = ARM_LAMBDA_KEY[arm]
+        widen = APPROVED[f"pilot.widen.{key}.below"] + APPROVED[f"pilot.widen.{key}.above"]
+        bad = [w for w in widening if not any(same(w, x) for x in widen)]
+        if bad:
+            p.append(f"widening authorization {bad} is not a predefined widening value of {key}")
+        if mode == "smoke" and widening:
+            p.append("a smoke run never uses widening values")
+        allowed = APPROVED[f"pilot.{key}_grid"] + ([] if mode == "smoke" else
+                                                   [w for w in widening if any(same(w, x) for x in widen)])
+    elif widening:
+        p.append(f"arm {arm!r} has no tuned lambda; a widening authorization does not apply")
+    try:
+        validate_run_config(cfg, mode, arm, recovery=(recovery is True and arm == "dual" and mode == "pilot"),
+                            allowed=allowed)
+    except PilotConfigError as e:
+        lines = str(e).splitlines()
+        p += [ln.strip() for ln in lines[1:]] if len(lines) > 1 else lines
+    if p:
+        raise PilotConfigError(f"{mode} Stage-{stage} {arm} run refused before anything was created:\n  "
+                               + "\n  ".join(p))

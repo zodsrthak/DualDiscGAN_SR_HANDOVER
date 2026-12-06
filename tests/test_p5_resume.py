@@ -83,11 +83,13 @@ def env(cfg, tmp_path, synth_root, monkeypatch):
 
 
 def args(run_dir, stage=1, arm="baseline", iters=4, resume=None, snapshot=None, limit=4, run_id=None,
-         records_dir=None, stage1_iters=None):
-    """stage1_iters=None: Stage 2 expects train.stage1_iters (2 in the env fixture)."""
+         records_dir=None, stage1_iters=None, mode="test", recovery=False):
+    """stage1_iters=None: Stage 2 expects train.stage1_iters (2 in the env fixture).
+    mode="test": the tiny CPU config is not an approved pilot config (Python API only; never an
+    official records folder; tests/test_p5_enforcement.py covers the smoke / pilot gate)."""
     return types.SimpleNamespace(run_dir=str(run_dir), stage=stage, arm=arm, iters=iters, resume=resume,
                                  snapshot=snapshot, limit_images=limit, run_id=run_id, records_dir=records_dir,
-                                 stage1_iters=stage1_iters)
+                                 stage1_iters=stage1_iters, mode=mode, recovery=recovery)
 
 
 class Disconnect(Exception):
@@ -252,12 +254,27 @@ def test_interrupted_and_resumed_run_equals_uninterrupted_run(env, monkeypatch, 
     la, lb = (train_mod.read_jsonl(str(p / "train_log.jsonl")) for p in (env.tmp / "straight", d))
     assert len(la) == 4 and strip(la) == strip(lb)
     va, vb = (train_mod.read_jsonl(str(p / "val_log.jsonl")) for p in (env.tmp / "straight", d))
-    assert [v["stage_iter"] for v in va] == [2, 4] and va == vb
+    # the validation of 2 ran after checkpoint 2, so it was not covered by that checkpoint's log hash:
+    # the resume archived it byte for byte and ran it again on the checkpoint weights (Stage 5).
+    # The rerun gives exactly the same values; only its redone_after_resume flag differs.
+    archived = train_mod.read_jsonl(str(d / "val_log.after_iter_2.0.jsonl"))
+    assert archived == va[:1]                                   # the original entry equals the straight run's
+    assert [v["stage_iter"] for v in va] == [2, 4] and vb[0].pop("redone_after_resume") is True
+    assert va == vb
     # final.pt: identical VALUES (also checked with the train.py helper) and identity; NOT identical
     # bytes: pickle shares repeated strings (e.g. the optimizers' 'lr' keys) only within one save, so a
     # state loaded from a checkpoint serialises to different bytes (verified with pickletools)
     pa, pb = (torch.load(p / "final.pt", weights_only=False) for p in (env.tmp / "straight", d))
+    ea, eb = pa.pop("evidence"), pb.pop("evidence")
     assert train_mod.same_values(pa, pb)
+    # evidence: identical except the run ID, the log bytes (train log: wall-clock it_per_s; val log: the
+    # redone_after_resume flag of the rerun validation of 2) and that flag in the validations;
+    # iterations, λ, learning rates, hashes and every validation value are identical
+    assert {k for k in set(ea) | set(eb) if ea.get(k) != eb.get(k)} == {"run_id", "logs", "validations"}
+    assert ea["logs"]["train_log"]["entries"] == eb["logs"]["train_log"]["entries"] == 4
+    assert ea["logs"]["val_log"]["entries"] == eb["logs"]["val_log"]["entries"] == 2
+    assert eb["validations"]["2"].pop("redone_after_resume") is True
+    assert list(ea["validations"]) == ["2", "4"] and ea["validations"] == eb["validations"]
     fa, fb = (json.load(open(p / "final.json")) for p in (env.tmp / "straight", d))
     assert fa["run_identity_sha256"] == fb["run_identity_sha256"]
 
@@ -267,18 +284,30 @@ def _train_hr(env):
     return env.root / "DIV2K/DIV2K_train_HR/0002.png"
 
 
+def _rebuild_cache(e, name):
+    """Remove the npy cache files of one image: they are rebuilt from the (changed) PNGs, so the cache
+    is consistent with the changed data (a stale cache is refused by train.verify_cache instead)."""
+    for k in ("hr", "lr"):
+        os.remove(e.tmp / "npy/div2k_train" / f"{name}_{k}.npy")
+
+
 MUTATIONS = {
-    # data: content changed and manifest re-written to match (so only the identity can catch it)
-    "train HR image": (lambda e: (modify_png(_train_hr(e)), write_manifest(e.root)), r"data\.train_files\.0002\.hr"),
+    # data: content changed consistently (image, manifest and the npy cache rebuilt from it), so only
+    # the identity can catch it
+    "train HR image": (lambda e: (modify_png(_train_hr(e)), write_manifest(e.root), _rebuild_cache(e, "0002")),
+                       r"data\.train_cache\.0002\.0002_hr\.npy.*data\.train_files\.0002\.hr"),
     "train LR image": (lambda e: (modify_png(e.root / "DIV2K/DIV2K_train_LR_bicubic/X4/0003x4.png"),
-                                  write_manifest(e.root)), r"data\.train_files\.0003\.lr"),
+                                  write_manifest(e.root), _rebuild_cache(e, "0003")),
+                       r"data\.train_files\.0003\.lr"),
     "val HR image": (lambda e: (modify_png(e.root / "DIV2K/DIV2K_valid_HR/0005.png"), write_manifest(e.root)),
                      r"data\.val_files\.0005\.hr"),
     "val LR image": (lambda e: (modify_png(e.root / "DIV2K/DIV2K_valid_LR_bicubic/X4/0006x4.png"),
                                 write_manifest(e.root)), r"data\.val_files\.0006\.lr"),
     "npy cache file": (lambda e: np.save(e.tmp / "npy/div2k_train/0001_lr.npy",
                                          np.load(e.tmp / "npy/div2k_train/0001_lr.npy") ^ 1),
-                       r"data\.train_cache\.0001\.0001_lr\.npy"),
+                       # since Stage 4 refused by the cache content check (train.verify_cache) before the
+                       # identity compare; the identity's cache comparison is covered by "train HR image"
+                       r"do not hold the decoded training image: data\.train_cache\.0001\.0001_lr\.npy"),
     "manifest row": (lambda e: set_manifest_row(e.root, "DIV2K/DIV2K_train_HR/0001.png", size=1),
                      r"manifest_rows_sha256"),
     # data changed WITHOUT updating the manifest: refused by the manifest check itself
@@ -368,7 +397,8 @@ def test_changed_lpips_linear_weights_refuse_resume(env, monkeypatch):
 
 
 EXPECTED_CODE_GRAPH = ["data.py", "evaluate.py", "losses.py", "metrics.py", "models.py", "pilot/__init__.py",
-                       "pilot/identity.py", "pilot/records.py", "pilot/snapshot.py", "train.py", "trainer.py", "utils/__init__.py",
+                       "pilot/config.py", "pilot/evidence.py", "pilot/identity.py", "pilot/records.py",
+                       "pilot/snapshot.py", "train.py", "trainer.py", "utils/__init__.py",
                        "utils/checkpoint.py", "utils/color.py", "utils/imresize.py", "utils/pretrained.py",
                        "utils/runinfo.py", "utils/runrecord.py", "utils/seed.py"]
 
@@ -377,7 +407,9 @@ def test_code_identity_is_the_complete_import_graph():
     """Audit: the hashed files are exactly the repository files train.py can import. A new import
     changes this list and fails here, so the audit is repeated whenever the graph changes."""
     assert ident_mod.code_files() == EXPECTED_CODE_GRAPH
-    for f in ("pilot/config.py", "scripts/stage_data.sh"):          # outside the graph (documented)
+    assert "pilot/config.py" in ident_mod.code_files()               # Stage 4: train.py enforces it
+    assert "pilot/evidence.py" in ident_mod.code_files()             # Stage 5: evidence capture
+    for f in ("scripts/stage_data.sh", "scripts/protect_data.py"):   # outside the graph (documented)
         assert f not in ident_mod.code_files()
 
 

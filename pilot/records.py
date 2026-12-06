@@ -1,10 +1,22 @@
 """Phase 5: completed-run records, kept OUTSIDE the run directories.
 
-When a run finishes, train.py writes one JSON record per run ID to the records folder (default
-results/phase5/run_records/, which is meant to be committed to git):
+When a run finishes, train.py writes one JSON record per run ID to the records folder of its mode
+(meant to be committed to git):
 
-    run_id, run_dir, stage, arm, total_iters, status "complete",
-    final_pt_sha256, run_identity_sha256, git_commit, git_tracked_files_modified, completed_utc
+    pilot  results/phase5/run_records/          (OFFICIAL_DIRS["pilot"]; DEFAULT_DIR)
+    smoke  results/phase5/smoke_run_records/    (OFFICIAL_DIRS["smoke"]; SMOKE_DEFAULT_DIR)
+
+A run may not write to the other mode's official folder, and a "test" run (Python API only, never
+the command line) to neither, so smoke and test results can never appear among the pilot records.
+
+    run_id, run_dir, mode, stage, arm, total_iters, status "complete",
+    final_pt_sha256, final_pt_bytes, run_identity_sha256, evidence_sha256, evidence,
+    git_commit, git_tracked_files_modified, completed_utc
+
+`evidence` (Stage 5, pilot/evidence.py) holds the log hashes, the validations, the exact P7 window
+measurements, λ values, learning rates and the config / identity / snapshot hashes of the run;
+`evidence_sha256` is its canonical hash (a KEY_FIELD). pilot/evidence.verify_completed_run checks a
+record against final.pt, final.json and the current logs.
 
 A record is created with an exclusive create (link of a fully written temp file), so an existing
 record is never overwritten: writing a DIFFERENT record for the same run ID is refused, writing an
@@ -33,10 +45,17 @@ import subprocess
 from datetime import datetime, timezone
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_DIR = os.path.join(REPO, "results", "phase5", "run_records")
+# The official folders (fixed; never redirected). DEFAULT_DIR / SMOKE_DEFAULT_DIR are the defaults
+# train.py uses and may be redirected (the test suite points them at temporary folders).
+OFFICIAL_DIRS = {"pilot": os.path.join(REPO, "results", "phase5", "run_records"),
+                 "smoke": os.path.join(REPO, "results", "phase5", "smoke_run_records")}
+DEFAULT_DIR = OFFICIAL_DIRS["pilot"]
+SMOKE_DEFAULT_DIR = OFFICIAL_DIRS["smoke"]
+MODES = ("smoke", "pilot", "test")      # "test": Python API only (train.train), never an official folder
 RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 # fields that must agree between an existing record and a new one for the same run ID
-KEY_FIELDS = ("run_id", "stage", "arm", "total_iters", "status", "final_pt_sha256", "run_identity_sha256")
+KEY_FIELDS = ("run_id", "mode", "stage", "arm", "total_iters", "status", "final_pt_sha256",
+              "run_identity_sha256", "evidence_sha256")
 
 
 class RecordError(RuntimeError):
@@ -55,6 +74,22 @@ def check_location(records_dir, run_dir, run_id):
         raise RecordError(f"records folder {records_dir} must not be inside the run folder {run_dir}")
     if _inside(run_dir, records_dir):
         raise RecordError(f"run folder {run_dir} must not be inside the records folder {records_dir}")
+
+
+def default_dir(mode):
+    """The records folder a run of this mode uses when --records-dir is not given."""
+    return SMOKE_DEFAULT_DIR if mode == "smoke" else DEFAULT_DIR
+
+
+def check_mode_location(records_dir, mode):
+    """A run writes only to its own mode's records: never to the other mode's official folder, and a
+    test run to no official folder at all."""
+    if mode not in MODES:
+        raise RecordError(f"unknown run mode {mode!r}")
+    for other, d in OFFICIAL_DIRS.items():
+        if other != mode and _inside(records_dir, d):          # the folder itself or any folder inside it
+            raise RecordError(f"a {mode} run may not write completed-run records to the official {other} "
+                              f"records folder {d}")
 
 
 def record_path(records_dir, run_id):
@@ -88,10 +123,14 @@ def git_state():
         return {"git_commit": None, "git_tracked_files_modified": None}
 
 
-def make_record(run_id, run_dir, stage, arm, total_iters, final_sha, identity_sha):
-    return {"run_id": run_id, "run_dir": os.path.abspath(run_dir), "stage": stage, "arm": arm,
+def make_record(run_id, run_dir, mode, stage, arm, total_iters, final_sha, identity_sha,
+                final_bytes=None, evidence=None):
+    from pilot.evidence import evidence_sha256
+    return {"run_id": run_id, "run_dir": os.path.abspath(run_dir), "mode": mode, "stage": stage, "arm": arm,
             "total_iters": total_iters, "status": "complete", "final_pt_sha256": final_sha,
-            "run_identity_sha256": identity_sha, **git_state(),
+            "final_pt_bytes": final_bytes, "run_identity_sha256": identity_sha,
+            "evidence_sha256": evidence_sha256(evidence) if evidence is not None else None,
+            "evidence": evidence, **git_state(),
             "completed_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 

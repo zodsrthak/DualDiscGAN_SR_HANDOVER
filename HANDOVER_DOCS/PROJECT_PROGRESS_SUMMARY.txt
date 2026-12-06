@@ -1,0 +1,176 @@
+=====================================================================
+  PROJECT PROGRESS SUMMARY - what we did and achieved, stage by stage
+  DualDiscGAN_SR (CSE63) - status on 2026-12-06
+=====================================================================
+
+ONE-LINE STATUS
+  All building blocks (data, networks, losses, evaluation, statistics plan)
+  are DONE and verified. Phase 5 (the pilot experiment) is being prepared:
+  its protection and selection code is mostly written but not finished or
+  committed. NO GAN TRAINING HAS BEEN RUN YET, so there are NO research
+  results yet.
+
+How to read this:  "Done" = work carried out.  "Achieved" = what that
+work proved or produced, with the evidence file.
+
+
+---------------------------------------------------------------------
+PHASE 1 - SETUP AND DATA PIPELINE              COMPLETE (2026-12-03)
+---------------------------------------------------------------------
+Done
+  - Created the project structure: one config file with every setting
+    (configs/default.yaml), pinned package versions, test suite, and a
+    decisions log (docs/deviations.md).
+  - Downloaded and organised the data: DIV2K train (800) + validation
+    (100) for training/tuning; BSD100 + Urban100 (100 each) for the final
+    test only. Wrote a manifest with the SHA-256 of every image.
+  - Built the training loader: matching 32x32 low-res and 128x128 high-res
+    crops, with identical flips/rotations, batch of 16.
+  - Made the data order reproducible: each sample's randomness depends
+    only on (seed, sample number).
+  - Safe checkpoint saving (write to temp file, then rename) + resume.
+Achieved
+  - Exact 4x alignment between low-res and high-res crops (tested).
+  - Same seed -> exactly the same batches; independent of number of
+    workers, microbatch size or cache.
+  - Killing training mid-way and resuming gives a byte-identical batch
+    sequence (2,500 batches).
+  - Killing a save half-way still leaves the previous checkpoint usable.
+  Evidence: README.md "Phase 1 checks" table, tests/.
+
+
+---------------------------------------------------------------------
+PHASE 2 - GENERATOR AND STARTING WEIGHTS       COMPLETE (2026-12-03/04)
+---------------------------------------------------------------------
+Done
+  - Implemented the RRDBNet generator (ESRGAN style, 23 blocks,
+    16,697,987 parameters).
+  - Found and verified the official starting weights RRDB_PSNR_x4.pth
+    (pixel-accuracy model, NOT a GAN), recorded source and SHA-256.
+  - Tested RGB vs BGR input order on all 100 DIV2K validation images.
+  - Evaluated bicubic upscaling and the starting weights on DIV2K val.
+  - Ran a 9-point completion audit, including a visual inspection.
+Achieved
+  - Our network gives outputs identical (max difference 0.0) to the
+    authors' original code.
+  - Weights load strictly: 702 tensors, nothing missing or extra.
+  - RGB input is better (PSNR 30.925 vs 30.880; better on 90/100 images)
+    -> RGB kept.
+  - Starting point measured (DIV2K val, 100 images):
+        Bicubic : PSNR-Y 28.104  SSIM-Y 0.7744  LPIPS 0.4098  RSE_HF 6.229
+        Init    : PSNR-Y 30.925  SSIM-Y 0.8486  LPIPS 0.2531  RSE_HF 1.902
+    (+2.82 dB over bicubic; better on 100/100 images)
+  - Outputs are aligned (no pixel shift) and colours correct on 100/100.
+  - Audit: 9 PASS / 0 FAIL.
+  - Known unknown: whether the authors' training data included DIV2K val
+    images (cannot be checked; affects all arms equally).
+  Evidence: docs/phase2_audit.md, pretrained/INIT_RECORD.json,
+  04_Results/Completed_Experiments/phase2/.
+
+
+---------------------------------------------------------------------
+PHASE 3 - DISCRIMINATORS, LOSSES, TRAINING STEP  COMPLETE (2026-12-03)
+---------------------------------------------------------------------
+Done
+  - Spectral map (the FFT transform shared by D_f and the spectral loss),
+    with fixed normalisation numbers computed from 2,000 training crops.
+  - Spatial discriminator D_s (PatchGAN) and spectral discriminator D_f.
+  - Losses: hinge GAN, L1, VGG perceptual, spectral loss.
+  - Trainer for all three arms (baseline, spectral_loss, dual), mixed
+    precision, microbatches, LR schedule, spectral weight ramp.
+  - Full GPU validation on a Google Colab Tesla T4.
+Achieved
+  - Baseline arm provably never builds D_f or computes the spectral loss
+    (fair comparison).
+  - With lambda = 0 the spectral arms give gradients bit-identical to the
+    baseline; with lambda > 0 the term really reaches the generator.
+  - Kill + resume during training is bit-identical to an uninterrupted run.
+  - T4 GPU: 19/19 checks PASS, including 200 real fp16 steps per arm with
+    no numerical problems.
+  - Speed at microbatch 16: baseline 2.36, spectral_loss 2.41, dual 2.26
+    iterations/second; peak memory about 2.8 GB -> microbatch 16 chosen.
+  Evidence: docs/phase3_status.md, 04_Results/Test_Reports/gpu_validation_t4/.
+
+
+---------------------------------------------------------------------
+PHASE 4 - EVALUATION TOOLS AND ANALYSIS PLAN   COMPLETE (2026-12-04)
+---------------------------------------------------------------------
+Done
+  - Metrics: PSNR and SSIM (Y channel), LPIPS, RSE, RSE_HF, RSE_bias_HF,
+    radial spectrum profiles, and a Haar high-frequency error (defined by
+    us, decision D21, approved).
+  - Locked evaluation procedure (evaluate.py) that refuses the test sets
+    unless explicitly allowed.
+  - Wrote the statistics plan and FROZE it before any test-set use
+    (docs/analysis_plan.md, commit 60e6dc3).
+Achieved
+  - Our PSNR/SSIM match the reference BasicSR and scikit-image code
+    (largest difference 2.3e-7 dB PSNR, 1.6e-9 SSIM); LPIPS matches the
+    lpips package.
+  - Haar metric unit-tested and validated on DIV2K val only.
+  - The final judgement is fixed in advance: primary metric RSE_HF on
+    BSD100 and Urban100; comparisons dual vs baseline, spectral_loss vs
+    baseline, dual vs spectral_loss; bootstrap + Wilcoxon with Holm
+    correction; LPIPS/PSNR/SSIM must not get noticeably worse.
+  Evidence: README.md Phase 4, docs/haar_hf_metric.md,
+  04_Results/Completed_Experiments/phase4/.
+
+
+---------------------------------------------------------------------
+PHASE 5 - PILOT PREPARATION                    IN PROGRESS
+---------------------------------------------------------------------
+Goal of Phase 5: run a small pilot (200 images, short runs) to choose
+lambda_f and lambda_fft and measure speed, in a way that can't be
+accidentally or silently corrupted.
+
+5.0  Pilot design approved by the owner (2026-12-04, decision D22):
+     Stage 1 2,000 iterations; 7 Stage-2 runs of 4,000 iterations;
+     selection rule; grid widening; D_f collapse detection and recovery
+     rerun; smoke-test settings; budget 20 T4 GPU-hours.
+
+5.1  First implementation (branch main, commit 588e9b7, 2026-12-04).
+     Replaced by a careful rebuild. Kept only as history. NOT used.
+
+5.2  Rebuild on branch phase5-rebuild (COMMITTED, 2026-12-05/06):
+     - Stage 1: pilot settings written into code and validated.
+     - Stage 2: checkpoint/resume protection. Each run has a "fingerprint"
+       (code, data, config, software, model files); resume is refused if
+       anything changed. Completed-run records that cannot be overwritten.
+     - Stage 3: the Stage-1 snapshot is fully verified before Stage 2 uses
+       it; restricted (safe) loading of checkpoints; data checked during runs.
+     - Pinned and safely loaded third-party weights (VGG, AlexNet, LPIPS).
+     Achieved: resumed runs give identical values to uninterrupted runs;
+     tampered or moved files are detected and refused.
+
+5.3  Further rebuild work (UNCOMMITTED, included in this package):
+     - Stage 4: train.py accepts ONLY the approved pilot/smoke settings;
+       the training-image cache is checked against the original images.
+     - Stage 5 Group 1: D22 documentation corrected and completed.
+     - Stage 5 Group 2: training/validation logs are protected inside
+       every checkpoint; after a crash, unverifiable log lines are set
+       aside and validation is redone.
+     - Stage 5 Group 3: the pilot selection rules (pilot/selection.py),
+       tamper-evident "evidence branch" logic and decision records.
+       Written and tested; WAITING for the owner's approval.
+     Achieved: full CPU test suite on this exact code: 593 passed,
+     0 failed (04_Results/Test_Reports/HANDOVER_TEST_RUN.txt).
+
+5.4  NOT done yet:
+     - Stage 5 Groups 4-10 (widening/recovery authorization, more tests,
+       docs, final audit) and committing all the code.
+     - GPU smoke test (M8): NOT RUN.
+     - Pilot training: NOT RUN.
+     - lambda_f and lambda_fft: PENDING (not selected).
+
+
+---------------------------------------------------------------------
+LATER PHASES                                    NOT STARTED
+---------------------------------------------------------------------
+  - Freeze final settings from the pilot (lambdas, run lengths).
+  - Main training: Stage 1, then the three Stage-2 arms.
+  - Final evaluation on BSD100/Urban100 (first and only use of the test
+    sets) + external ESRGAN comparison row.
+  - Statistics per the frozen analysis plan, figures, final report.
+
+Details of everything left: 06_Pending_Work/REMAINING_TASKS.txt
+What not to run yet:         06_Pending_Work/IMPORTANT_WARNINGS.txt

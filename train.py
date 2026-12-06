@@ -1,12 +1,18 @@
 """Training entry point.
 
-Stage 1 (shared, G + D_s, constant LR, from the frozen init):
-    python train.py --stage 1 --run-dir runs/stage1
-Stage 2 (one arm, from the Stage-1 snapshot, LR x0.5 at 50% and 75%):
-    python train.py --stage 2 --arm dual --snapshot runs/stage1/final.pt --run-dir runs/s2_dual
-Resume after a disconnect (same command plus --resume):
-    python train.py --stage 2 --arm dual --snapshot runs/stage1/final.pt --run-dir runs/s2_dual --resume
-Data-pipeline check (Phase 1):
+Every training run names its mode, and its whole request is checked against the approved Phase 5
+settings (pilot/config.validate_run_request) BEFORE anything is created: no run folder, cache file,
+checkpoint, optimizer or record exists for a refused run.
+Pilot Stage 1 (shared, G + D_s, constant LR, from the frozen init; 200 images, 2,000 iterations):
+    python train.py --mode pilot --stage 1 --iters 2000 --limit-images 200 --run-dir runs/pilot/s1
+Pilot Stage 2 (one arm, from the Stage-1 snapshot, LR x0.5 at 50% and 75%):
+    python train.py --mode pilot --stage 2 --arm dual --iters 4000 --limit-images 200 --stage1-iters 2000 \
+        --snapshot runs/pilot/s1/final.pt --run-dir runs/pilot/s2_dual_lf0.005 --set loss.lambda_f=0.005
+Smoke (GPU dry run): --mode smoke with pilot.smoke.* (10 + 10 iterations, dual, 5 validation images).
+Resume after a disconnect (same command plus --resume).
+A widening lambda (P6) and a D_f-collapse recovery rerun (--recovery, P7) are refused until the pilot
+selection procedure can authorize them; the main (final) runs are not a mode yet.
+Data-pipeline check (Phase 1; no training, no record):
     python train.py --run-dir runs/datacheck --data-check 50 [--resume]
 
 Run protection (Phase 5, D22; pilot/identity.py):
@@ -15,13 +21,25 @@ Run protection (Phase 5, D22; pilot/identity.py):
   result-relevant config, every repository source file in train.py's import graph, the software
   versions (Python, PyTorch, torchvision, NumPy, Pillow, LPIPS, OpenCV, CUDA, cuDNN) and the Stage-1
   snapshot. --resume refuses ANY difference. The GPU model is recorded but never compared.
+- Mode (smoke / pilot) and recovery are part of the run identity and of the record: a smoke Stage-1
+  snapshot can never start a pilot Stage 2, and smoke records go to their own folder
+  (results/phase5/smoke_run_records/), never to the pilot records.
 - A fresh run refuses a --run-dir that holds any file, and a --run-id that already has a completed-run
   record; --resume without a checkpoint refuses too (an interrupted run is never overwritten).
 - A finished run writes a completed-run record OUTSIDE the run folder (pilot/records.py; default
   results/phase5/run_records/<run-id>.json), never overwriting an existing one. Resuming a finished
   run changes nothing: it verifies final.pt against final.json and the record, and the stored run
   identity against the record and the current inputs. See pilot/records.py for the limits.
-- A validation that was due at the resume checkpoint and is missing or incomplete is run again.
+- A validation that was due at the resume checkpoint is always run again on the verified checkpoint
+  weights: an entry written after the checkpoint is not covered by its log hash, so it is archived
+  (side file, byte for byte) and never used as an official result.
+- Evidence (Stage 5, pilot/evidence.py): every checkpoint stores the byte length and SHA-256 of both
+  logs (fsynced first); --resume refuses logs whose checkpointed part changed and marks the run failed
+  (failed.json; a failed run is never resumed: restart under a new run ID). Log lines written after
+  the checkpoint (validations included) are moved to a side file, never deleted. Train-log entries hold n_iters and the exact
+  P7 window sums. At the finish the evidence (log hashes, all validations, P7 measurements over the
+  last window, λ, learning rates, config / identity / snapshot hashes) is stored in final.pt, final.json
+  and the record. An unrecorded final.pt from an interrupted finish is set aside, never overwritten.
 - Stage 2 only starts (or resumes) from a verified Stage-1 snapshot (pilot/snapshot.py): the
   final.pt of a finished Stage-1 run with its completed-run record, the expected number of Stage-1
   iterations (--stage1-iters, default train.stage1_iters) and a config / identity compatible with
@@ -53,8 +71,9 @@ import time
 import numpy as np
 import torch
 
-from data import build_train_dataset, eval_dataset, make_train_loader
-from pilot import records
+from data import align_hr_to_lr, build_train_dataset, eval_dataset, make_train_loader, read_rgb
+from pilot import evidence, records
+from pilot.config import PilotConfigError, validate_run_request
 from pilot.identity import IdentityError, build_identity, compare, data_component, identity_sha256
 from pilot.snapshot import SnapshotError, check_finished, load_verified_snapshot
 from utils.checkpoint import (CheckpointLoadError, atomic_save, load_checkpoint, resolve_resume,
@@ -171,11 +190,57 @@ def expected_val_images(cfg):
     return min(n, lim) if lim else n
 
 
+class CacheMismatchError(IdentityError):
+    """An npy cache file does not hold the decoded image it stands for."""
+
+
+def verify_cache(ds, cache_files):
+    """Training reads the npy cache, not the PNG files: every cache file must hold exactly the array
+    decoded from its PNG pair (the PNGs are checked against data/manifest.csv by the run identity).
+    A stale or edited cache file is refused, never trained on."""
+    bad = []
+    for name, hp, lp in ds.pairs:
+        lr = read_rgb(lp)
+        want = {"lr": lr, "hr": align_hr_to_lr(read_rgb(hp), lr, ds.scale)}
+        for path in cache_files[name]:
+            kind = os.path.basename(path)[len(name) + 1:-len(".npy")]
+            got, why = _load_cache_array(path)
+            ok = got is not None and got.dtype == want[kind].dtype and got.shape == want[kind].shape \
+                and np.array_equal(got, want[kind])
+            if not ok:
+                bad.append(f"data.train_cache.{name}.{name}_{kind}.npy ({path}{': ' + why if why else ''})")
+    _refuse_cache(bad)
+
+
+def _load_cache_array(path):
+    """(array, None), or (None, reason) for a file that is not a plain readable npy array (pickled
+    objects are never loaded). A damaged cache file is a refusal, never a crash."""
+    try:
+        return np.load(path, mmap_mode="r", allow_pickle=False), None
+    except (ValueError, OSError, EOFError) as e:
+        return None, f"unreadable, {type(e).__name__}"
+
+
+def _refuse_cache(bad):
+    if bad:
+        raise CacheMismatchError(
+            f"{len(bad)} npy cache file(s) do not hold the decoded training image: " + ", ".join(bad[:20])
+            + ". No run folder, checkpoint, model or record was created. Delete these cache files (they are "
+            "rebuilt from the verified PNGs) and start again.")
+
+
 def training_inputs(cfg, limit_images):
-    """The training dataset, the exact files it reads (pairs and npy cache) and the validation pairs."""
+    """The training dataset, the exact files it reads (pairs and npy cache) and the validation pairs.
+    (train() then checks every cache file against its decoded PNG pair: verify_cache.)"""
     ds = build_train_dataset(cfg, limit_images)
     cache_files = None
     if ds.store.cache_dir:
+        # existing cache files must be readable plain arrays before the loader opens them (ensure_all);
+        # their CONTENT is checked against the PNGs after the identity (verify_cache)
+        _refuse_cache([f"data.train_cache.{n}.{n}_{k}.npy ({p}: {why})"
+                       for n, _, _ in ds.pairs for k in ("hr", "lr")
+                       for p in [os.path.join(ds.store.cache_dir, f"{n}_{k}.npy")]
+                       if os.path.exists(p) for why in [_load_cache_array(p)[1]] if why])
         ds.store.ensure_all()  # build missing cache files now, so their contents can be hashed
         cache_files = {n: [os.path.join(ds.store.cache_dir, f"{n}_{k}.npy") for k in ("hr", "lr")]
                        for n, _, _ in ds.pairs}
@@ -249,6 +314,8 @@ def verify_finished(run_dir, run_id, records_dir, expected, identity, identity_s
     if identity_sha != fj.get("run_identity_sha256"):
         problems.append(f"current identity {identity_sha[:12]}... != final.json "
                         f"{str(fj.get('run_identity_sha256'))[:12]}...")
+    if rec is not None and not problems:      # the evidence: logs, validations, P7 window, hashes
+        problems += [f"evidence: {p}" for p in evidence.verify_completed_run(rec)[0]]
     return problems
 
 
@@ -287,14 +354,43 @@ def check_inputs_unchanged(identity, cfg, train_pairs, val_pairs, cache_files, w
             "Restore the original data, then --resume (the data are verified again at the start).")
 
 
-def train(args, cfg):
+def check_run_request(args, cfg):
+    """The gate in front of every training run; creates and changes nothing.
+    smoke / pilot: the full request must be approved (pilot/config.validate_run_request).
+    test (Python API only; the command line offers smoke and pilot): any config, but never an official
+    records folder, and its identity says "test", so it can never start or stand in for a smoke /
+    pilot run. Returns (mode, recovery, records_dir)."""
+    mode = getattr(args, "mode", None)
+    recovery = getattr(args, "recovery", False)
+    if mode not in records.MODES:
+        raise SystemExit(f"a training run needs --mode smoke or --mode pilot (got {mode!r}); nothing was created")
+    if mode != "test":
+        try:   # no authorization source exists yet: widening values and recovery reruns are refused
+            validate_run_request(cfg, mode=mode, stage=args.stage, arm=args.arm, total_iters=args.iters,
+                                 limit_images=args.limit_images, stage1_iters=getattr(args, "stage1_iters", None),
+                                 recovery=recovery, widening=(), recovery_authorized=False)
+        except PilotConfigError as e:
+            raise SystemExit(str(e))
+    elif recovery is not False:
+        raise SystemExit("a recovery rerun is a pilot-mode run; nothing was created")
+    records_dir = getattr(args, "records_dir", None) or records.default_dir(mode)
     try:
-        return _train(args, cfg)
-    except (records.RecordError, SnapshotError, CheckpointLoadError, InputsChangedError) as e:
+        records.check_mode_location(records_dir, mode)
+    except records.RecordError as e:
+        raise SystemExit(f"{e}; nothing was created")
+    return mode, recovery, records_dir
+
+
+def train(args, cfg):
+    mode, recovery, records_dir = check_run_request(args, cfg)   # before anything is created
+    try:
+        return _train(args, cfg, mode, recovery, records_dir)
+    except (records.RecordError, SnapshotError, CheckpointLoadError, InputsChangedError, CacheMismatchError,
+            evidence.EvidenceError) as e:
         raise SystemExit(str(e))                         # a clear refusal / stop, never a silent change
 
 
-def _train(args, cfg):
+def _train(args, cfg, mode, recovery, records_dir):
     from models import InitCheckpointError, load_verified_init
     from trainer import Trainer
 
@@ -304,7 +400,6 @@ def _train(args, cfg):
     run_dir = args.run_dir
     stage1_iters = getattr(args, "stage1_iters", None) or t_cfg["stage1_iters"]
     run_id = getattr(args, "run_id", None) or os.path.basename(os.path.normpath(os.path.abspath(run_dir)))
-    records_dir = getattr(args, "records_dir", None) or records.DEFAULT_DIR
     try:
         records.check_location(records_dir, run_dir, run_id)
     except records.RecordError as e:
@@ -333,13 +428,16 @@ def _train(args, cfg):
     ds, cache_files, val_pairs = training_inputs(cfg, args.limit_images)
     identity = build_identity(cfg, args.stage, arm, total, args.limit_images, ds.pairs, val_pairs, cache_files,
                               snapshot_path=args.snapshot if args.stage == 2 else None,
-                              with_validation=bool(t_cfg["val_every"]))
+                              with_validation=bool(t_cfg["val_every"]), mode=mode, recovery=recovery)
     identity_sha = identity_sha256(identity)
+    if cache_files is not None:   # after the PNGs were checked against the manifest (identity); before anything
+        verify_cache(ds, cache_files)
     make_read_only(run_input_files(cfg, ds.pairs, val_pairs, cache_files))   # once hashed
 
     def check_inputs(when):
         check_inputs_unchanged(identity, cfg, ds.pairs, val_pairs, cache_files, when)
-    expected = {"run_id": run_id, "stage": args.stage, "arm": arm, "total_iters": total, "status": "complete",
+    expected = {"run_id": run_id, "mode": mode, "stage": args.stage, "arm": arm, "total_iters": total,
+                "status": "complete",
                 "run_identity_sha256": identity_sha}
     if finished:
         problems = verify_finished(run_dir, run_id, records_dir, expected, identity, identity_sha)
@@ -356,7 +454,8 @@ def _train(args, cfg):
     os.makedirs(run_dir, exist_ok=True)
     trainer = Trainer(cfg, arm, args.stage)
     dev = trainer.device
-    extra = {"stage": args.stage, "arm": arm, "total_iters": total, "limit_images": args.limit_images,
+    extra = {"mode": mode, "recovery": recovery, "stage": args.stage, "arm": arm, "total_iters": total,
+             "limit_images": args.limit_images,
              "run_id": run_id, "records_dir": os.path.abspath(records_dir),
              "run_identity_sha256": identity_sha, "software": identity["software"], "report": identity["report"]}
 
@@ -368,6 +467,10 @@ def _train(args, cfg):
     pending_val = False
     log_path, val_path = os.path.join(run_dir, "train_log.jsonl"), os.path.join(run_dir, "val_log.jsonl")
     if ck:
+        marker = evidence.failed_marker(run_dir)
+        if marker is not None:
+            raise SystemExit(f"{run_dir} is marked failed ({marker.get('reason')}); it is never resumed. "
+                             "Start the run again under a NEW --run-id / --run-dir.")
         state = load_checkpoint(ck, map_location=dev)
         diffs = compare(state.get("run_identity") or {}, identity)
         if diffs:
@@ -375,19 +478,23 @@ def _train(args, cfg):
                              + ", ".join(diffs[:20]))
         if args.stage == 2:   # the snapshot this run started from must still verify
             load_verified_snapshot(args.snapshot, cfg, identity, records_dir, stage1_iters)
-        trainer.load_state_dict(state["trainer"], strict_arm=True)
         start, offset = state["stage_iter"], state["global_offset"]
+        # the logs must still hold exactly what they held at this checkpoint; if not, the run cannot be
+        # resumed safely: it is marked failed (never resumed) and kept as it is
+        bad = evidence.check_logs_against_checkpoint(run_dir, state.get("logs"))
+        if bad:
+            evidence.mark_failed(run_dir, run_id, "logs changed after checkpoint: " + "; ".join(bad), ck)
+            raise SystemExit(f"refusing to resume {ck}: " + "; ".join(bad) + f". {run_dir} is marked failed "
+                             "and kept as it is; start the run again under a NEW --run-id / --run-dir.")
+        trainer.load_state_dict(state["trainer"], strict_arm=True)
         extra.update(resumed_from=ck, resumed_sha256=sha256_file(ck))
-        for p in (log_path, val_path):  # drop entries written after the checkpoint
-            if os.path.exists(p):
-                write_jsonl(p, [e for e in read_jsonl(p) if e["stage_iter"] <= start])
-        # a validation due at this checkpoint must exist AND be complete; otherwise it is run again
-        if t_cfg["val_every"] and start > 0 and (start % t_cfg["val_every"] == 0 or start == total):
-            done = [e for e in read_jsonl(val_path) if e["stage_iter"] == start and e.get("complete")]
-            if not done:
-                pending_val = True
-                write_jsonl(val_path, [e for e in read_jsonl(val_path) if e["stage_iter"] != start])
-        print(f"resumed {ck} at stage iteration {start}" + (" (its validation is run again)" if pending_val else ""))
+        # only log bytes covered by this checkpoint are trusted; everything later (including a validation
+        # of this iteration, which always runs after the checkpoint is saved) is archived in a side file,
+        # and a validation due at this iteration is run again on the verified checkpoint weights
+        sides = evidence.restore_logs_to_checkpoint(run_dir, state["logs"], start)
+        pending_val = bool(t_cfg["val_every"]) and start > 0 and (start % t_cfg["val_every"] == 0 or start == total)
+        print(f"resumed {ck} at stage iteration {start}" + (" (its validation is run again)" if pending_val else "")
+              + (f"; later log lines moved to {', '.join(os.path.basename(x) for x in sides)}" if sides else ""))
     elif args.stage == 1:
         init = cfg["generator"]["init_checkpoint"]
         sha = identity["model"]["init_checkpoint_sha256"]    # hashed with the run identity
@@ -446,7 +553,8 @@ def _train(args, cfg):
         if done % t_cfg["log_every"] == 0 or done == total:
             dt = time.time() - t0
             rec = {k: v / n_agg for k, v in agg.items() if k != "g/step_skipped_count"}
-            rec.update(stage_iter=done, global_iter=offset + done, lr_factor=lr_factor,
+            rec.update(stage_iter=done, n_iters=n_agg, sums={k: agg[k] for k in evidence.P7_KEYS if k in agg},
+                       global_iter=offset + done, lr_factor=lr_factor,
                        it_per_s=n_agg / dt, skipped_g_steps=agg.get("g/step_skipped_count", 0.0))
             if dev == "cuda":
                 rec["peak_vram_GB"] = torch.cuda.max_memory_allocated() / 1e9
@@ -458,14 +566,18 @@ def _train(args, cfg):
             agg, n_agg, t0 = {}, 0, time.time()
         if done % t_cfg["ckpt_every"] == 0 or done == total:
             check_inputs(f"before the checkpoint at stage iteration {done}")
+            evidence.sync_logs(run_dir)
             save_training_state(run_dir, done, {"stage_iter": done, "global_offset": offset,
-                                                "run_identity": identity, "trainer": trainer.state_dict()})
+                                                "run_identity": identity, "logs": evidence.log_state(run_dir),
+                                                "trainer": trainer.state_dict()})
         if t_cfg["val_every"] and (done % t_cfg["val_every"] == 0 or done == total):
             v = run_validation(done)
             print(f"[val] it {done}: " + " ".join(f"{k}={v[k]:.4f}" for k in ("psnr_y", "lpips", "rse_hf")))
 
+    evidence.sync_logs(run_dir)
+    ev = evidence.build_evidence(run_dir, evidence.evidence_meta(cfg, identity, identity_sha, run_id, n_val_expected))
     final_state = {"stage_iter": total, "global_offset": offset, "run_identity": identity,
-                   "trainer": trainer.state_dict()}
+                   "evidence": ev, "trainer": trainer.state_dict()}
     final = os.path.join(run_dir, "final.pt")
     check_inputs("before final.pt and its completed-run record are written")
     old_rec = records.read_record(records_dir, run_id)
@@ -476,16 +588,27 @@ def _train(args, cfg):
         # a new save would hold the same values in different bytes and no longer match the record)
         print(f"keeping {final}: it matches the completed-run record and the resumed state")
     else:
+        if os.path.exists(final):   # an unrecorded final.pt (interrupted finish): set aside, never overwritten
+            k = 0
+            while True:
+                try:
+                    os.link(final, os.path.join(run_dir, f"final.unrecorded.{k}.pt"))
+                    break
+                except FileExistsError:
+                    k += 1
+            os.remove(final)
         atomic_save(final_state, final)
     final_sha = verify_written(final, final_state)
     try:  # the independent record first: final.json only exists once the record does
         record_file = records.write_record(records_dir, records.make_record(
-            run_id, run_dir, args.stage, arm, total, final_sha, identity_sha))
+            run_id, run_dir, mode, args.stage, arm, total, final_sha, identity_sha,
+            final_bytes=os.path.getsize(final), evidence=ev))
     except records.RecordError as e:
         raise SystemExit(f"{e}\nfinal.json was NOT written; {run_dir} is kept as it is")
-    rec = {"final": final, "sha256": final_sha, "stage": args.stage, "arm": arm,
+    rec = {"final": final, "sha256": final_sha, "mode": mode, "stage": args.stage, "arm": arm,
            "stage_iters": total, "global_iters_end": offset + total, "run_id": run_id,
-           "run_identity_sha256": identity_sha, "completed_run_record": os.path.abspath(record_file)}
+           "run_identity_sha256": identity_sha, "evidence_sha256": evidence.evidence_sha256(ev),
+           "completed_run_record": os.path.abspath(record_file)}
     write_json_atomic(final_json, rec)
     print("final checkpoint:", rec)
 
@@ -494,6 +617,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/default.yaml")
     ap.add_argument("--run-dir", required=True)
+    ap.add_argument("--mode", choices=["smoke", "pilot"], help="training runs: smoke or pilot (required)")
+    ap.add_argument("--recovery", action="store_true",
+                    help="pilot D_f-collapse recovery rerun (P7); refused until the selection procedure authorizes it")
     ap.add_argument("--stage", type=int, choices=[1, 2])
     ap.add_argument("--arm", choices=["baseline", "spectral_loss", "dual"], default="baseline")
     ap.add_argument("--snapshot", help="Stage-1 final.pt (Stage 2 only)")
@@ -507,9 +633,13 @@ def main():
                     help="Stage 2: iterations the Stage-1 snapshot must hold (default train.stage1_iters)")
     ap.add_argument("--run-id", default=None, help="name of the completed-run record (default: run folder name)")
     ap.add_argument("--records-dir", default=None,
-                    help="completed-run records, outside every run folder (default results/phase5/run_records)")
+                    help="completed-run records, outside every run folder (default results/phase5/run_records "
+                         "for pilot runs, results/phase5/smoke_run_records for smoke runs)")
     args = ap.parse_args()
 
+    if args.data_check and (args.mode or args.recovery):
+        raise SystemExit("--mode / --recovery are training options; --data-check is the Phase 1 loader check "
+                         "(no training, no record)")
     cfg = load_config(args.config, args.set)
     seed_everything(cfg["seed"])
     if args.data_check:
@@ -519,6 +649,8 @@ def main():
         raise SystemExit("--stage is required for training")
     if args.stage == 1 and args.arm != "baseline":
         raise SystemExit("Stage 1 is shared (G + D_s): do not pass --arm")
+    if args.mode is None:
+        raise SystemExit("--mode smoke or --mode pilot is required for training")
     train(args, cfg)
 
 

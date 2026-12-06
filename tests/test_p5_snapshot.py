@@ -81,7 +81,7 @@ def cfg_with(env, **dotted):
 # ----------------------------------------------------------------------------- snapshot creation
 def test_stage1_snapshot_is_complete_and_recorded(env, s1):
     snap = torch.load(s1 / "final.pt", weights_only=False)
-    assert set(snap) == {"stage_iter", "global_offset", "run_identity", "trainer"}
+    assert set(snap) == {"stage_iter", "global_offset", "run_identity", "evidence", "trainer"}   # evidence: Stage 5
     assert set(snap["trainer"]) == snap_mod.STAGE1_TRAINER_KEYS
     assert (snap["stage_iter"], snap["global_offset"], snap["trainer"]["stage"], snap["trainer"]["arm"]) == \
            (S1_ITERS, 0, 1, "baseline")
@@ -90,6 +90,7 @@ def test_stage1_snapshot_is_complete_and_recorded(env, s1):
     assert fj["sha256"] == rec["final_pt_sha256"] == sha(s1 / "final.pt")
     assert fj["run_identity_sha256"] == rec["run_identity_sha256"] == ident_mod.identity_sha256(snap["run_identity"])
     assert rec["stage"] == 1 and rec["total_iters"] == S1_ITERS and rec["status"] == "complete"
+    assert snap["evidence"] == rec["evidence"] and fj["evidence_sha256"] == rec["evidence_sha256"]
 
 
 def test_final_checkpoint_is_read_back_before_it_is_recorded(env, monkeypatch):

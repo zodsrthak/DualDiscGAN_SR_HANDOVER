@@ -1,0 +1,40 @@
+=====================================================================
+  HANDOVER TEST RUN - full CPU test suite on THIS package's code
+=====================================================================
+
+What was tested: an exact copy of 01_Project_Code/DualDiscGAN_SR (branch
+phase5-rebuild, commit db92570 + all uncommitted changes), with the two
+weight files from 03_Models_and_Checkpoints placed in pretrained/.
+No data/ folder (no datasets) was present. CPU only, no GPU.
+Python 3.13.18, torch 2.6.0+cu124 (CPU), Linux.
+
+Command:
+  python -m pytest -q -p no:cacheprovider \
+    -o tmp_path_retention_policy=failed -o tmp_path_retention_count=1 \
+    --deselect "tests/test_real_data.py::test_counts_and_4x_sizes[bsd100-100]" \
+    --deselect "tests/test_real_data.py::test_counts_and_4x_sizes[urban100-100]" \
+    --deselect tests/test_real_data.py::test_eval_dataset_loads \
+    --deselect tests/test_real_data.py::test_manifest_sample
+  (the two -o options only limit how many temporary test folders pytest
+   keeps on disk; they do not change any test)
+
+RESULT (2026-12-06, 12:17:56 -> 12:54:39 UTC, 36 min 39 s):
+  593 passed, 3 skipped, 4 deselected, 140 warnings
+  0 failed, 0 errors
+
+  3 skipped : tests/test_real_data.py - "data not staged" (no DIV2K here)
+  4 deselected: the 4 tests that can open BSD100/Urban100 files
+                (never run them during Phase 5)
+
+Note: a first attempt of this run was stopped by a full temporary disk
+(pytest kept too many temporary folders); its errors were "could not
+create numbered dir" in test setup, not code failures. The temporary
+folders were removed and the full suite was rerun with the result above.
+
+These are CODE TESTS on tiny synthetic data. They are NOT training
+results and say nothing about the research question.
+
+Last lines of the pytest output:
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+593 passed, 3 skipped, 4 deselected, 140 warnings in 2199.05s (0:36:39)
+exit 0 start 2026-12-06T12:17:56Z end 2026-12-06T12:54:39Z

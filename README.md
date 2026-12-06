@@ -176,15 +176,23 @@ python scripts/compute_spectral_stats.py
 python scripts/profile_step.py          # on the T4: choose data.microbatch
 ```
 
-```bash
-python train.py --stage 1 --run-dir runs/stage1
-```
+Every training run names its mode (`--mode pilot` or `--mode smoke`); the whole request is checked
+against the approved Phase 5 settings (`pilot/config.py`) before anything is created
+(`docs/phase5_run_protection.md`, section 8). Pilot Stage 1 (DIV2K train 0001-0200, 2,000 iterations):
 
 ```bash
-python train.py --stage 2 --arm dual --snapshot runs/stage1/final.pt --run-dir runs/s2_dual
+python train.py --mode pilot --stage 1 --iters 2000 --limit-images 200 --run-dir runs/pilot/s1
 ```
 
-Add `--resume` to continue after a disconnect.
+Pilot Stage 2 (one arm, from the verified Stage-1 snapshot, 4,000 iterations; λ from the approved grid):
+
+```bash
+python train.py --mode pilot --stage 2 --arm dual --iters 4000 --limit-images 200 --stage1-iters 2000 --snapshot runs/pilot/s1/final.pt --run-dir runs/pilot/s2_dual_lf0.005 --set loss.lambda_f=0.005
+```
+
+Add `--resume` to continue after a disconnect. Widening λ values and D_f-collapse recovery reruns are
+refused until the pilot selection procedure can authorize them; the main (final) training runs are not
+a mode yet (their settings are fixed after the pilot).
 
 CHECK (tests/test_phase3.py; run `python -m pytest -m "not slow"` for the quick suite):
 

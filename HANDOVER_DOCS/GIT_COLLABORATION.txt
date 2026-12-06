@@ -1,0 +1,138 @@
+=====================================================================
+  GIT COLLABORATION - how we share updates without overwriting
+=====================================================================
+
+Git = a tool that records every version of the code ("commits") and lets
+two people work in parallel on separate "branches" and combine them later.
+
+Situation at handover (2026-12-06):
+  - You (teammate) take ownership of THIS copy of the project.
+  - The project owner continues developing Phase 5 separately, in their
+    own copy, on branch  phase5-rebuild.
+  - The two copies have the same history up to commit db92570, plus the
+    same uncommitted changes (included here exactly).
+
+
+---------------------------------------------------------------------
+WHAT IS IN 01_Project_Code
+---------------------------------------------------------------------
+
+  DualDiscGAN_SR/                  The code, a full Git repository
+                                   (branches main and phase5-rebuild),
+                                   checked out on phase5-rebuild, with the
+                                   uncommitted changes in place.
+  git_history/DualDiscGAN_SR.bundle   The complete Git history in ONE file
+                                   (a "bundle" works like a remote you can
+                                   clone/fetch from).
+  git_history/uncommitted_changes.patch  The uncommitted changes on top of
+                                   db92570 (12 modified + 6 new files).
+
+To rebuild the code folder from the bundle (only if needed):
+  git clone -b phase5-rebuild DualDiscGAN_SR.bundle DualDiscGAN_SR
+  cd DualDiscGAN_SR
+  git apply --binary ../uncommitted_changes.patch
+  (run with the paths to the two files)
+
+
+---------------------------------------------------------------------
+GOLDEN RULES
+---------------------------------------------------------------------
+
+  1. Each person works on their OWN branch. Never commit on the other
+     person's branch.
+       owner    : phase5-rebuild
+       teammate : teammate/<topic>   e.g.  teammate/handover-start
+  2. Never use "git push --force", "git reset --hard" or "git rebase" on
+     shared branches.
+  3. Never edit docs/analysis_plan.md (frozen) or rewrite old commits.
+  4. Phase 5 pilot code (train.py, pilot/*, tests/test_p5_*) is being
+     changed by the owner right now. Agree with the owner BEFORE you
+     change these files, otherwise we will get conflicts.
+  5. Small, frequent commits with clear messages.
+  6. Combine work by merging, after talking to each other.
+
+
+---------------------------------------------------------------------
+FIRST STEPS FOR THE TEAMMATE
+---------------------------------------------------------------------
+
+  cd DualDiscGAN_SR
+  git config user.name "Your Name"            # once, if Git asks who you are
+  git config user.email "you@example.com"
+  git status                       # shows the uncommitted changes
+  git switch -c teammate/handover-start
+  git add -A
+  git commit -m "Handover snapshot of uncommitted Phase 5 work (2026-12-06)"
+
+Now the handover state is safely recorded on YOUR branch. The owner's
+branch phase5-rebuild is unchanged.
+
+Note: the owner will probably commit the same work on phase5-rebuild with a
+different commit ID. That's fine: Git will see identical file contents
+when merging. If the owner commits this work first and sends it to you,
+you can also simply base your work on the owner's commit instead.
+
+
+---------------------------------------------------------------------
+OPTION A (RECOMMENDED): a shared PRIVATE GitHub repository
+---------------------------------------------------------------------
+
+One person creates an EMPTY private repository on GitHub (no README) and
+adds the other as a collaborator. Then:
+
+  # whoever creates it, in their copy:
+  git remote add origin https://github.com/<owner-account>/DualDiscGAN_SR.git
+  git push -u origin main
+  git push -u origin phase5-rebuild
+
+  # teammate:
+  git remote add origin https://github.com/<owner-account>/DualDiscGAN_SR.git
+  git fetch origin
+  git push -u origin teammate/handover-start
+
+Daily routine:
+  git fetch origin                      # download others' work, changes nothing locally
+  git log --oneline origin/phase5-rebuild -5     # see what the owner did
+  git push origin teammate/<topic>      # upload YOUR branch only
+
+To bring the owner's latest work into your branch (after talking):
+  git switch teammate/<topic>
+  git merge origin/phase5-rebuild
+  (if Git reports a conflict, open the files, keep the right parts,
+   then  git add <file>  and  git commit)
+
+Do NOT upload data/, runs/ or .pth files. The .gitignore already
+excludes them.
+
+
+---------------------------------------------------------------------
+OPTION B: no GitHub - exchange bundle files (e.g. by Google Drive)
+---------------------------------------------------------------------
+
+Sender (example: the teammate sends their branch):
+  git bundle create teammate_update.bundle teammate/handover-start
+Receiver:
+  git bundle verify teammate_update.bundle
+  git fetch teammate_update.bundle teammate/handover-start:from-teammate/handover-start
+  git log --oneline from-teammate/handover-start -5
+
+The receiver gets a separate branch "from-teammate/..." and nothing of
+their own work is overwritten. Merge only after checking it.
+The owner sends phase5-rebuild the same way:
+  git bundle create owner_update.bundle phase5-rebuild
+  (teammate)  git fetch owner_update.bundle phase5-rebuild:from-owner/phase5-rebuild
+
+
+---------------------------------------------------------------------
+IMPORTANT for Phase 5
+---------------------------------------------------------------------
+
+The owner decided: ALL pilot code (training, selection, evidence,
+authorization) must be COMMITTED and frozen BEFORE pilot Stage 1, and
+every pilot run must use the SAME commit. A pilot run from a branch with
+uncommitted or different code would be refused by the selection step.
+So pilot runs will be done from ONE agreed commit, chosen by the owner.
+
+The evidence branch "phase5-pilot-evidence" does not exist yet. It will
+be created only after the pilot is authorized. Never create, edit or
+force-push it by hand.

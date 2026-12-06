@@ -1,0 +1,145 @@
+=====================================================================
+  HOW TRAINING WORKS - stages, arms, pilot, checkpoints
+=====================================================================
+
+Terms:
+  iteration  = one training step on one batch (16 image crops).
+  arm        = one version of the method that we compare.
+  pilot      = a SMALL, short experiment to choose settings before the
+               expensive main training.
+  smoke test = a tiny run (10 iterations) that only checks that the
+               whole pipeline runs on the GPU. No results.
+  lambda     = a weight that says how strongly a loss term counts.
+
+
+---------------------------------------------------------------------
+1. TWO STAGES
+---------------------------------------------------------------------
+
+STAGE 1 (shared by all arms)
+  - Trains generator G + spatial discriminator D_s only.
+  - Starts from the frozen pretrained weights RRDB_PSNR_x4.pth.
+  - Constant learning rate.
+  - Its final checkpoint (final.pt) is the "Stage-1 snapshot": the one
+    common starting point of every Stage 2 run.
+
+STAGE 2 (one run per arm, all from the SAME Stage-1 snapshot)
+  - Same data order, same number of iterations, same schedule for all.
+  - Learning rate of every optimizer: x0.5 at 50% and again at 75% of
+    Stage 2.
+  - The spectral term (lambda_f or lambda_fft) "ramps" from 0 up to its
+    target value over the first 2,000 Stage-2 iterations.
+  - D_f (dual arm only) is created and trained from Stage-2 iteration 0.
+
+Each iteration:
+  1) Discriminator phase: G makes SR images (no gradient); D_s (and D_f
+     in the dual arm) take one learning step.
+  2) Generator phase: discriminators frozen; G computes its loss, gradients
+     are clipped (max norm 10), G takes one step.
+  Mixed precision (fp16) on GPU; the FFT is always 32-bit.
+
+
+---------------------------------------------------------------------
+2. THE THREE ARMS
+---------------------------------------------------------------------
+
+  baseline       G + D_s
+                 Loss: 0.01 L1 + 1.0 VGG + 0.005 adv_s
+  spectral_loss  G + D_s + fixed spectral loss
+                 Loss: baseline + lambda_fft * L_spec
+  dual           G + D_s + spectral discriminator D_f
+                 Loss: baseline + lambda_f * adv_f
+                 D_f learning rate 5e-5 (2.5e-5 only in an authorized
+                 "recovery" rerun, see below)
+
+Fair comparison: the baseline never even builds D_f or computes the
+spectral loss.
+
+
+---------------------------------------------------------------------
+3. THE PILOT (Phase 5) - approved design, NOT RUN YET
+---------------------------------------------------------------------
+
+Approved by the project owner (docs/deviations.md, D22). Uses the first
+200 DIV2K training images and all 100 DIV2K validation images.
+
+  Pilot Stage 1 : 2,000 iterations (baseline) -> pilot snapshot
+  Pilot Stage 2 : 4,000 iterations per run, seven runs:
+                    baseline
+                    dual          lambda_f   = 0.002, 0.005, 0.02
+                    spectral_loss lambda_fft = 0.01, 0.1, 1.0
+                  Validation at iterations 2,000 and 4,000.
+                  LR x0.5 at 2,000 and x0.25 from 3,000.
+
+Selection rule (per arm, using the 4,000-iteration validation numbers):
+  - A run "qualifies" if its LPIPS <= LPIPS(pilot baseline) + 0.005.
+  - Pick the qualifying run with the lowest RSE_HF.
+  - If none qualifies: pick the lowest LPIPS.
+  - Exact ties: the smaller lambda wins.
+
+Widening: if the chosen lambda is at the edge of its grid, try the next
+value outward (at most 2 extra runs per arm):
+  lambda_f   : below 0.001 then 0.0005 ; above 0.05 then 0.1
+  lambda_fft : below 0.001 then 0.0001 ; above 10 then 100
+
+D_f collapse (dual runs only): ALL three must hold:
+  - mean D_f loss < 0.05 over the last 1,000 iterations;
+  - mean (real logit - fake logit) > 4 over those iterations;
+  - validation RSE_HF or LPIPS worse at 4,000 than at 2,000.
+  A collapsed run gets ONE separate "recovery" rerun with D_f learning
+  rate 2.5e-5 (the original run is kept). Until then the dual selection
+  is "NOT FINAL".
+
+Smoke test (M8, before the pilot, only once authorized): Stage 1 10
+iterations, Stage 2 10 iterations, dual arm only, lambda_f 0.005,
+200 training images, 5 validation images. NOT RUN.
+
+CURRENT VALUES:
+  lambda_f   = PENDING (not selected; pilot not run)
+  lambda_fft = PENDING (not selected; pilot not run)
+  Main Stage 1 length = PENDING (yaml has 30000 as a placeholder,
+                        "set from pilot speed measurements")
+  Main Stage 2 length = PENDING (yaml has 20000; the plan says at least
+                        20k, set from the pilot)
+  GPU budget: 20 T4 GPU-hours initial planning budget for final training
+              and evaluation, re-estimated after the pilot.
+
+
+---------------------------------------------------------------------
+4. ROLE OF EACH CHECKPOINT
+---------------------------------------------------------------------
+
+  pretrained/init/RRDB_PSNR_x4.pth
+      Frozen starting weights for Stage 1. Never modified. AVAILABLE.
+  pretrained/external/RRDB_ESRGAN_x4.pth
+      External comparison row for evaluation only. AVAILABLE.
+  <run>/checkpoints/iter_XXXXXXX.pt  (every 1,000 iterations; 5 in smoke)
+      Safety checkpoints for --resume after a disconnect. They also store
+      the training/validation log state, so edited logs are detected.
+  <run>/final.pt + final.json + a record in results/phase5/run_records/
+      The completed run. A record can never be overwritten.
+  Pilot Stage-1 final.pt
+      The shared pilot snapshot; every pilot Stage-2 run checks its
+      fingerprint before using it. Must be preserved.
+  Pilot Stage-2 final.pt files
+      Used for selection, possible recovery and further training. Must be
+      preserved with SHA-256 and size recorded.
+  Main Stage-1 snapshot / main Stage-2 final.pt of each arm
+      The FINAL checkpoint of each arm is the one evaluated on the test
+      sets (no "best checkpoint" picking).
+
+  NONE of the run checkpoints exist yet.
+
+
+---------------------------------------------------------------------
+5. PILOT COMMANDS (for reference ONLY - DO NOT RUN until authorized)
+---------------------------------------------------------------------
+
+From README.md. Shown so you understand the interface:
+
+  python train.py --mode pilot --stage 1 --iters 2000 --limit-images 200 --run-dir runs/pilot/s1
+  python train.py --mode pilot --stage 2 --arm dual --iters 4000 --limit-images 200 --stage1-iters 2000 --snapshot runs/pilot/s1/final.pt --run-dir runs/pilot/s2_dual_lf0.005 --set loss.lambda_f=0.005
+
+Add --resume to continue after a disconnect. Widening values and
+recovery reruns are refused by train.py today (their authorization is
+pending work). Main training is not a mode yet.

@@ -276,3 +276,69 @@ from seed+3.
   `results/phase4/haar_div2k_val_rerun_3c65d87/` (run.json records the commit, no modified files);
   V1-V3 pass, 100/100, and the per-image CSV is byte-identical to the first run.
 
+**D22: Phase 5 pilot design (owner decisions of 2026-12-04, P2 approved) - rebuild branch `phase5-rebuild`.**
+- Relation to `main`: `main` commit `588e9b7` (2026-12-04 20:19 UTC) added a D22 describing the
+  owner's pilot decisions and the FIRST Phase 5 implementation (`scripts/run_pilot.py`,
+  `scripts/pilot_select.py`, `notebooks/pilot_colab.py`, `stage_data.sh --div2k-only`, the opt-in
+  guard in `tests/test_real_data.py`). That implementation is not on this branch (rebuilt from
+  `96d9e86`; `main` is not merged) and `main`'s D22 stays unchanged there as history. This entry
+  records the same owner decisions for this branch, corrects the one statement of `main`'s D22 that
+  is out of date (P2 "pending owner approval": D22 was committed at 20:19 UTC, P2 was approved at
+  20:21 UTC) and does not describe `main`'s files. This branch's implementation is documented in
+  `docs/phase5_run_protection.md`.
+- Plan text: "PILOT (about 200 DIV2K train images, 3-5k iterations, judged on DIV2K val)"; the details
+  below are not fixed by the plan.
+- APPROVED by the owner on 2026-12-04 at 20:05 UTC:
+  - P1: pilot Stage 1 = 2,000 iterations, G + D_s from the frozen init, on DIV2K train 0001-0200;
+    its `final.pt` is the one shared snapshot of every pilot Stage-2 run.
+  - P3: seven pilot Stage-2 runs: baseline; dual with λ_f 0.002 / 0.005 / 0.02; spectral_loss with
+    λ_fft 0.01 / 0.1 / 1.0 (each λ tuned separately against the pilot baseline; no λ_f x λ_fft pairs).
+  - P4: selection uses the final (4,000-iteration) DIV2K val numbers of each run (all 100 images).
+  - P5: qualifies if LPIPS <= LPIPS(pilot baseline) + 0.005 (inclusive); the lowest RSE_HF among the
+    qualifying runs; if none qualifies, the lowest LPIPS; exact ties go to the smaller λ.
+  - P6: if the selected λ is at an edge, widen with the next predefined value (λ_f: 0.001 then
+    0.0005 below, 0.05 then 0.1 above; λ_fft: 0.001 then 0.0001 below, 10 then 100 above), at most
+    2 extra runs per arm.
+  - P7: D_f collapse (dual runs only) = ALL of: mean d_f/loss < 0.05 over the last 1,000 iterations;
+    mean(real logit - fake logit) > 4 over the same iterations; val RSE_HF or val LPIPS worse at the
+    final validation (4,000) than at the previous one (2,000). A separate recovery rerun of that λ_f
+    uses optim.lr_df = 2.5e-5; while a needed rerun is missing, the dual selection is NOT FINAL.
+- APPROVED by the owner on 2026-12-04 at 20:21 UTC:
+  - P2, option 2: "spectral weights ramp from zero to their target over the first 2,000 iterations
+    of every Stage-2 run".
+  - The second widening values: λ_f 0.0005 and 0.1; λ_fft 0.0001 and 100.
+  - P7 procedure: the separate recovery rerun with lr_df = 2.5e-5, "preserving the original collapsed
+    run and recording recovery as a deviation".
+  - Budget: 20 aggregate T4 GPU hours, the initial planning budget for the final training and
+    evaluation runs.
+- P2 as approved and as configured on this branch (rebuild stage 1, commit `1ea1ff6`;
+  `pilot.stage2_iters` 4000, `loss.spectral_ramp_iters` 2000, `train.lr_milestones_frac` [0.5, 0.75],
+  `train.lr_gamma` 0.5; "Stage 2: 4,000 iterations per run" is listed among the approved settings in
+  the owner's rebuild task of 2026-12-05):
+  - every pilot Stage-2 run is 4,000 iterations long;
+  - the spectral weight (λ_f for dual, λ_fft for spectral_loss; always 0 for baseline) is
+    min(1, i / 2000) x λ, where i is the Stage-2 iteration: it ramps linearly from 0 to its target
+    over the first 2,000 Stage-2 iterations (Stage 1 is G + D_s only and has no spectral term);
+  - the ramp restarts at Stage-2 iteration 0 in every Stage-2 run: normal, widening and recovery runs;
+  - a resumed run continues its ramp from the Stage-2 iteration saved in its checkpoint (it does not
+    restart);
+  - the learning rate of every optimizer is halved at Stage-2 iteration 2,000 and halved again at
+    3,000 (x0.5 from 2,000, x0.25 from 3,000).
+- Smoke test (M8) settings: Stage 1 10 iterations; Stage 2 10 iterations, dual arm only; 200 DIV2K
+  training images; 5 DIV2K val images; val_every 10, ckpt_every 5, log_every 5; λ_f = 0.005.
+  Sources: 10 + 10 iterations, dual arm, 5 DIV2K val images (owner, 2026-12-04 20:21 UTC);
+  val_every / ckpt_every / log_every from the M8 run list of `588e9b7` (`main`,
+  `scripts/run_pilot.py`), not set by the owner then; all of these, the 200 images and the λ_f pin
+  to 0.005 confirmed by the owner on 2026-12-06. The ramp is not shortened for the smoke test, so its
+  spectral weight stays below 10/2000 of λ_f. M8 has not been run.
+- Earlier test-set file reads. `main`'s D22 records, verbatim: "tests/test_real_data.py: BSD100/Urban100
+  files are no longer opened by default (count/size/hash checks and the loader test now need
+  DDGAN_CHECK_TEST_SET_FILES=1; the loader test uses DIV2K val). Before this change the quick suite read
+  their headers, one BSD100 image and sampled hashes (data integrity only; no model output or metric)."
+  That record is unchanged. On this branch `tests/test_real_data.py` is the `96d9e86` version without
+  that opt-in guard: four tests open BSD100/Urban100 files
+  (`test_counts_and_4x_sizes[bsd100-100]`, `test_counts_and_4x_sizes[urban100-100]`,
+  `test_eval_dataset_loads`, `test_manifest_sample`). The rebuild-branch suite runs reported to the
+  owner deselect these four on the command line (`--deselect`); from the Stage 4 final suite on they
+  also run with an audit hook that logs any BSD100/Urban100 file access, and none was logged. No model
+  output or metric has been computed on BSD100 or Urban100.

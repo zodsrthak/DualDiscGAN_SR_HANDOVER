@@ -11,6 +11,16 @@ sys.path.insert(0, REPO)
 from utils.runinfo import load_config  # noqa: E402
 
 REPO_RECORDS = os.path.join(REPO, "results", "phase5", "run_records")
+REPO_SMOKE_RECORDS = os.path.join(REPO, "results", "phase5", "smoke_run_records")
+REPO_DECISIONS = os.path.join(REPO, "results", "phase5", "pilot_decisions")
+
+
+def _git_state():
+    """Branches / refs and worktrees of the repository (an evidence branch must never appear in tests)."""
+    import subprocess
+    def out(*a):
+        return subprocess.run(["git", "-C", REPO, *a], capture_output=True, text=True).stdout
+    return out("for-each-ref", "--format=%(refname) %(objectname)"), out("worktree", "list", "--porcelain")
 
 
 def _listing(d):
@@ -19,18 +29,26 @@ def _listing(d):
 
 @pytest.fixture(autouse=True)
 def _completed_run_records_never_in_the_repository(tmp_path_factory):
-    """Every test: the default completed-run records folder is a pytest temporary folder (own
-    MonkeyPatch, so a test's monkeypatch.undo() cannot remove it), and the repository's
-    results/phase5/run_records/ must be exactly as before the test."""
+    """Every test: the default completed-run records folders (pilot and smoke) are pytest temporary
+    folders (own MonkeyPatch, so a test's monkeypatch.undo() cannot remove them), and the
+    repository's results/phase5/run_records/ and smoke_run_records/ must be exactly as before.
+    Stage 5: the same for the pilot decisions folder (its default is a temporary folder too), and the
+    repository's git refs and worktrees (no evidence branch or worktree is ever created by a test)."""
     import pilot.records as rec_mod
-    before = _listing(REPO_RECORDS)
+    import pilot.selection as sel_mod
+    before = {d: _listing(d) for d in (REPO_RECORDS, REPO_SMOKE_RECORDS, REPO_DECISIONS)}
+    git_before = _git_state()
     mp = pytest.MonkeyPatch()
     mp.setattr(rec_mod, "DEFAULT_DIR", str(tmp_path_factory.mktemp("default_records")))
+    mp.setattr(rec_mod, "SMOKE_DEFAULT_DIR", str(tmp_path_factory.mktemp("default_smoke_records")))
+    mp.setattr(sel_mod, "DECISIONS_DIR", str(tmp_path_factory.mktemp("default_decisions")))
     try:
         yield
     finally:
         mp.undo()
-    assert _listing(REPO_RECORDS) == before, f"a test changed {REPO_RECORDS}"
+    for d, listing in before.items():
+        assert _listing(d) == listing, f"a test changed {d}"
+    assert _git_state() == git_before, "a test changed the repository's git refs or worktrees"
 
 
 def box_down(hr: np.ndarray, s: int) -> np.ndarray:

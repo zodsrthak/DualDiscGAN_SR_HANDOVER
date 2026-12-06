@@ -3,7 +3,8 @@
 A run may only be resumed if everything that can change its results is byte-for-byte the same.
 The identity holds SHA-256 hashes of file CONTENTS (never just names, sizes or dates):
 
-  run            stage, arm, number of iterations, number of training images
+  run            mode (smoke / pilot / test), stage, arm, recovery rerun or not, number of iterations,
+                 number of training images, validation on or off
   config         the full config without operational keys (paths, loader workers)
   preprocessing  scale, seed and the data section (crop sizes, augmentation, batch sizes, cache)
   model          architecture settings; init checkpoint file (Stage 1); spectral-statistics file;
@@ -21,13 +22,13 @@ The identity holds SHA-256 hashes of file CONTENTS (never just names, sizes or d
                  identity_sha256() (a resume on another GPU model is allowed)
 
     ident = build_identity(cfg, stage, arm, total_iters, limit_images, train_pairs, val_pairs,
-                           cache_files, snapshot_path=None, with_validation=True)
+                           cache_files, snapshot_path=None, with_validation=True, mode=..., recovery=False)
     diffs = compare(stored, ident)      # [] if identical, else the dotted paths that differ
     identity_sha256(ident)              # hash of everything except "report"
 
 Files outside the import graph that are deliberately not in "code": tests/, scripts/, notebooks/
-(never run during training), pilot/config.py (checks a config before a run; the config VALUES it
-checks are hashed here), configs/*.yaml (the parsed config is hashed, not the file text).
+(never run during training), configs/*.yaml (the parsed config is hashed, not the file text).
+pilot/config.py (the approved settings train.py enforces) is in the graph since Stage 4.
 """
 import ast
 import csv
@@ -39,7 +40,7 @@ import platform
 import torch
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-IDENTITY_VERSION = 2
+IDENTITY_VERSION = 3          # 3: run.mode and run.recovery (Stage 4)
 ENTRY_POINT = "train.py"
 NOT_COMPARED = ("report",)   # top-level identity keys recorded for information only
 
@@ -228,10 +229,11 @@ def report_component():
 
 
 def build_identity(cfg, stage, arm, total_iters, limit_images, train_pairs, val_pairs, cache_files,
-                   snapshot_path=None, with_validation=True):
+                   snapshot_path=None, with_validation=True, mode=None, recovery=False):
     rc = result_config(cfg)
     return {"version": IDENTITY_VERSION,
-            "run": {"stage": stage, "arm": arm, "total_iters": total_iters, "limit_images": limit_images,
+            "run": {"mode": mode, "stage": stage, "arm": arm, "recovery": bool(recovery),
+                    "total_iters": total_iters, "limit_images": limit_images,
                     "with_validation": with_validation},
             "config_sha256": sha256_json(rc),
             "preprocessing_sha256": sha256_json({"scale": rc["scale"], "seed": rc["seed"], "data": rc["data"]}),

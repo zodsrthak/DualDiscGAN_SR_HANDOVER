@@ -19,7 +19,12 @@ It refuses the snapshot unless every check below holds:
                checkpoint hash is the pinned one
   iterations   Stage 1, arm baseline, global offset 0, and exactly the expected number of Stage-1
                iterations in the checkpoint, its identity, final.json and the record
+  mode         the Stage-1 run was made in the same mode (smoke / pilot / test) as this Stage-2 run
+               (record and stored identity) and was not a recovery run
   content      a Stage-1 trainer state (G + D_s and their optimizers / scalers, no D_f)
+  evidence     (Stage 5) the evidence in the snapshot equals the record's, and the Stage-1 run verifies
+               end to end (pilot/evidence.verify_completed_run: logs rebuilt and compared, validations,
+               final.json, identity, config; not marked failed)
   compatible   the Stage-1 config equals the Stage-2 config except for the keys only Stage 2 uses
                (STAGE2_MAY_DIFFER), and the Stage-1 identity equals the Stage-2 identity except for
                the parts that necessarily differ (IDENTITY_MAY_DIFFER): same data, cache, manifest,
@@ -34,7 +39,7 @@ import os
 
 import torch
 
-from pilot import records
+from pilot import evidence, records
 from pilot.identity import compare, identity_sha256, result_config, sha256_json
 
 FINAL_NAME = "final.pt"
@@ -43,7 +48,7 @@ FINAL_NAME = "final.pt"
 # none of them is used in Stage 1 (G + D_s only).
 STAGE2_MAY_DIFFER = ("loss.lambda_f", "loss.lambda_fft", "optim.lr_df")
 # identity parts that differ between Stage 1 and Stage 2 by construction
-IDENTITY_MAY_DIFFER = ("run.stage", "run.arm", "run.total_iters", "config_sha256",
+IDENTITY_MAY_DIFFER = ("run.stage", "run.arm", "run.recovery", "run.total_iters", "config_sha256",
                        "model.init_checkpoint_sha256", "snapshot_sha256")
 STAGE1_TRAINER_KEYS = {"arm", "stage", "config", "G", "D_s", "opt_g", "opt_ds", "scaler_g", "scaler_ds"}
 
@@ -127,6 +132,9 @@ def load_verified_snapshot(path, cfg, stage2_identity, records_dir, stage1_iters
     want(_same(fj.get("stage"), 1) and _same(fj.get("stage_iters"), stage1_iters),
          f"final.json says stage {fj.get('stage')!r} with {fj.get('stage_iters')!r} iterations")
     run_id = fj.get("run_id")
+    s2_run = stage2_identity.get("run") if isinstance(stage2_identity.get("run"), dict) else {}
+    mode = s2_run.get("mode")
+    want(mode in records.MODES, f"the Stage-2 run identity names no valid mode ({mode!r})")
     rec = None
     if not (isinstance(run_id, str) and records.RUN_ID.match(run_id)):
         problems.append(f"final.json run id {run_id!r} is not a valid run id")
@@ -136,7 +144,7 @@ def load_verified_snapshot(path, cfg, stage2_identity, records_dir, stage1_iters
             problems.append(f"no completed-run record for run id {run_id!r} in {records_dir}")
         else:
             problems += records.verify_record(rec, {
-                "run_id": run_id, "stage": 1, "arm": "baseline", "total_iters": stage1_iters,
+                "run_id": run_id, "mode": mode, "stage": 1, "arm": "baseline", "total_iters": stage1_iters,
                 "status": "complete", "final_pt_sha256": sha})
             rec_dir = rec.get("run_dir")
             if not (isinstance(rec_dir, str) and os.path.isabs(rec_dir)
@@ -168,6 +176,9 @@ def load_verified_snapshot(path, cfg, stage2_identity, records_dir, stage1_iters
     want(_same(snap.get("global_offset"), 0), f"global offset {snap.get('global_offset')!r} != 0")
     want(_same(run.get("stage"), 1) and run.get("arm") == "baseline" and _same(run.get("total_iters"), stage1_iters),
          f"stored identity run {run} is not Stage 1 baseline with {stage1_iters} iterations")
+    want(run.get("mode") == mode and run.get("recovery") is False,
+         f"stored identity run mode {run.get('mode')!r} / recovery {run.get('recovery')!r}: a {mode!r} Stage 2 "
+         f"needs a non-recovery Stage 1 of mode {mode!r}")
     # identity
     want(fj.get("run_identity_sha256") == ident_sha,
          f"identity stored in the snapshot ({str(ident_sha)[:12]}...) != final.json "
@@ -187,6 +198,11 @@ def load_verified_snapshot(path, cfg, stage2_identity, records_dir, stage1_iters
     if ident:
         diff = [d for d in compare(ident, stage2_identity) if d not in IDENTITY_MAY_DIFFER]
         want(not diff, "Stage-2 run identity differs from the Stage-1 identity in: " + ", ".join(diff[:20]))
+    # the Stage-1 run's evidence: logs, validations and hashes, rebuilt and compared
+    want(snap.get("evidence") is not None and snap.get("evidence") == rec.get("evidence"),
+         "evidence in the snapshot is missing or != the record evidence")
+    if not problems:
+        problems += [f"Stage-1 evidence: {p}" for p in evidence.verify_completed_run(rec)[0]]
     fail("")
     return snap, {"snapshot": path, "snapshot_sha256": sha, "stage1_run_id": run_id,
                   "stage1_run_dir": os.path.dirname(fj_path),

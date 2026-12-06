@@ -224,7 +224,8 @@ def test_changed_data_blocks_resume_until_restored(env, monkeypatch):
     with pytest.raises(SystemExit, match="training inputs changed"):
         train_mod.train(args(d, iters=4), env.cfg)
     undo()
-    with pytest.raises(SystemExit, match="run identity differs"):    # still changed: resume refused
+    # still changed: resume refused (since Stage 4 by the cache content check, before the identity compare)
+    with pytest.raises(SystemExit, match=r"do not hold the decoded training image: data\.train_cache\.\d+\.\d+_lr\.npy"):
         train_mod.train(args(d, iters=4, resume="auto"), env.cfg)
     nothing_completed(env, d, "run")
 

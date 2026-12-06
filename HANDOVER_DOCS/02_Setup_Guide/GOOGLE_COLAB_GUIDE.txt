@@ -1,0 +1,128 @@
+=====================================================================
+  GOOGLE COLAB GUIDE - opening the project on a free/paid Colab GPU
+=====================================================================
+
+Google Colab = a free web service that runs Python notebooks on Google's
+computers, including GPUs (we use the "T4" GPU, 16 GB).
+Google Drive = your cloud storage; Colab can "mount" it like a folder.
+
+!!! This guide only SETS UP the environment. It does NOT start training.
+!!! No pilot / smoke / main training may be started until the project
+!!! owner explicitly authorizes it (see 06_Pending_Work/IMPORTANT_WARNINGS.txt).
+
+Status of Colab material:
+  - notebooks/gpu_validation_colab.py : the Phase 2/3 GPU-validation
+    notebook source (already used successfully on 2026-12-03).
+  - A Colab notebook for the PILOT does NOT exist on the current branch.
+    It is pending work (06_Pending_Work/REMAINING_TASKS.txt).
+  - scripts/build_colab_bundle.py builds bundles only from COMMITTED code.
+    The current Phase 5 work is not committed, so do not build a bundle now.
+
+
+---------------------------------------------------------------------
+STEP 1 - Put the code on Google Drive
+---------------------------------------------------------------------
+
+  1. On your computer, zip the code folder:
+       cd ~ && zip -r DualDiscGAN_SR_code_working.zip DualDiscGAN_SR -x "DualDiscGAN_SR/data/*" "DualDiscGAN_SR/runs/*" "DualDiscGAN_SR/.venv/*" "DualDiscGAN_SR/pretrained/*" "*/__pycache__/*"
+  2. In Google Drive create the folder  MyDrive/DualDiscGAN_SR/
+  3. Upload the ZIP there. Also upload the two .pth weight files from
+     03_Models_and_Checkpoints/pretrained/ (or download them in Colab, step 4).
+
+
+---------------------------------------------------------------------
+STEP 2 - Open Colab with a GPU
+---------------------------------------------------------------------
+
+  1. Go to https://colab.research.google.com -> New notebook.
+  2. Menu: Runtime -> Change runtime type -> Hardware accelerator: T4 GPU.
+  3. Check the GPU in a cell:
+       !nvidia-smi
+
+
+---------------------------------------------------------------------
+STEP 3 - Connect Google Drive and copy the code to the fast local disk
+---------------------------------------------------------------------
+
+  from google.colab import drive
+  drive.mount('/content/drive')
+
+  !cd /content && unzip -q -o /content/drive/MyDrive/DualDiscGAN_SR/DualDiscGAN_SR_code_working.zip
+  %cd /content/DualDiscGAN_SR
+
+Why local disk? Reading thousands of images from Drive is very slow.
+Rule from the project plan: DATA on the local Colab disk (/content);
+only checkpoints and logs may go to Drive.
+
+WARNING: Colab's local disk is erased when the session ends. Anything
+you want to keep (checkpoints, logs, records) must be copied to Drive.
+
+
+---------------------------------------------------------------------
+STEP 4 - Install dependencies
+---------------------------------------------------------------------
+
+Colab usually has a different torch version pre-installed. Install the
+pinned versions (CUDA 12.4 build):
+
+  !pip install -q torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu124
+  !pip install -q -r requirements.txt
+  import torch; print(torch.__version__, torch.cuda.is_available())
+
+If Colab asks to "Restart session" after installation, do it, then run
+the %cd cell again.
+
+Pretrained weights (either copy from Drive or download + verify):
+
+  !mkdir -p pretrained/init pretrained/external
+  !cp /content/drive/MyDrive/DualDiscGAN_SR/RRDB_PSNR_x4.pth pretrained/init/
+  !cp /content/drive/MyDrive/DualDiscGAN_SR/RRDB_ESRGAN_x4.pth pretrained/external/
+  # or:  !bash scripts/fetch_pretrained.sh
+  !sha256sum pretrained/init/RRDB_PSNR_x4.pth pretrained/external/RRDB_ESRGAN_x4.pth
+  # expected: f372b59f22929e1bc83fa58d78215c96f976de3b2eaeee736da1b348913da6cc  (init)
+  #           65fece06e1ccb48853242aa972bdf00ad07a7dd8938d2dcbdf4221b59f6372ce  (external)
+
+
+---------------------------------------------------------------------
+STEP 5 - Prepare data (DIV2K only)
+---------------------------------------------------------------------
+
+Do NOT run scripts/stage_data.sh as-is: it also downloads BSD100/Urban100.
+Use the DIV2K-only commands (same as INSTALLATION.txt step 5):
+
+  %%bash
+  cd /content/DualDiscGAN_SR
+  mkdir -p data/_raw data/DIV2K
+  for f in DIV2K_train_HR DIV2K_valid_HR DIV2K_train_LR_bicubic_X4 DIV2K_valid_LR_bicubic_X4; do
+    curl -fL --retry 3 -C - -o data/_raw/$f.zip https://data.vision.ee.ethz.ch/cvl/DIV2K/$f.zip
+    unzip -q -o data/_raw/$f.zip -d data/DIV2K
+  done
+  python scripts/make_manifest.py --root data
+  python scripts/protect_data.py --root data
+
+Tip: to save time in later sessions, keep a copy of the 4 DIV2K ZIP files
+on Drive and copy them to /content/DualDiscGAN_SR/data/_raw/ instead of
+downloading them again.
+
+
+---------------------------------------------------------------------
+STEP 6 - Safe check that everything works
+---------------------------------------------------------------------
+
+  !python -m pytest -q -m "not slow" --deselect "tests/test_real_data.py::test_counts_and_4x_sizes[bsd100-100]" --deselect "tests/test_real_data.py::test_counts_and_4x_sizes[urban100-100]" --deselect tests/test_real_data.py::test_eval_dataset_loads --deselect tests/test_real_data.py::test_manifest_sample
+
+STOP HERE. Do not run train.py until the owner authorizes it.
+
+
+---------------------------------------------------------------------
+LATER (only after authorization): checkpoints on Drive
+---------------------------------------------------------------------
+
+When training is authorized, the plan is:
+  - run folders (checkpoints, logs) go to Drive so they survive disconnects;
+  - after a disconnect, the run continues with --resume;
+  - the exact procedure for moving checkpoints from Colab to the local
+    repository (and keeping their SHA-256 fingerprints) is still
+    PENDING (Stage 5, Group 8). Known issue: a completed run is verified
+    at the absolute folder path stored in its record, so moving run
+    folders can make verification refuse them (06_Pending_Work/KNOWN_ISSUES.txt).
