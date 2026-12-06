@@ -1,0 +1,148 @@
+=====================================================================
+  START HERE - DualDiscGAN_SR handover package
+  Prepared: 2026-12-06
+=====================================================================
+
+Welcome! This folder contains everything you need to take over the
+DualDiscGAN_SR project. You do NOT need to read any of our earlier chat
+conversations. Everything important is written down here.
+
+
+---------------------------------------------------------------------
+1. WHAT DOES THIS PROJECT DO? (in plain words)
+---------------------------------------------------------------------
+
+"Super-resolution" means: take a small, blurry image and make a larger,
+sharper version of it. Our project makes images 4 times bigger in width
+and height (for example 64x64 pixels -> 256x256 pixels).
+
+We use a GAN (Generative Adversarial Network). A GAN has two kinds of
+networks that compete:
+  - a GENERATOR, which makes the big image, and
+  - a DISCRIMINATOR, which tries to tell real photos from generated ones.
+The generator improves by trying to fool the discriminator.
+
+Our research question:
+  If we add a SECOND discriminator that looks at the image's frequency
+  content (computed with an FFT, a Fourier transform), do the generated
+  images get more realistic fine detail (texture, edges)?
+  And does it matter that this second judge is a trained network, compared
+  with a simple fixed "frequency loss" formula?
+
+We compare three versions ("arms"):
+  - baseline      : generator + normal (spatial) discriminator
+  - spectral_loss : baseline + a fixed frequency loss (no 2nd discriminator)
+  - dual          : baseline + a 2nd discriminator on the frequency map
+
+Main measures: LPIPS (how similar images look to humans, lower = better)
+and RSE_HF (error in high frequencies / fine detail, lower = better).
+
+
+---------------------------------------------------------------------
+2. WHAT HAS BEEN COMPLETED?
+---------------------------------------------------------------------
+
+Be careful: "implemented" (code written and tested) is NOT the same as
+"experiment completed" (training actually run and results measured).
+
+COMPLETED (code + checks):
+  [x] Phase 1 - Data pipeline (DIV2K loading, crops, deterministic order)
+  [x] Phase 2 - Generator (RRDBNet) and verified starting weights
+                (RRDB_PSNR_x4.pth, SHA-256 checked)
+  [x] Phase 3 - Both discriminators, all losses, training step;
+                checked on a real T4 GPU in Colab (19 of 19 checks passed)
+  [x] Phase 4 - Evaluation tools (PSNR, SSIM, LPIPS, RSE, RSE_HF, Haar)
+  [x] Analysis plan written and FROZEN (docs/analysis_plan.md)
+
+COMPLETED EXPERIMENTS (real measured numbers exist):
+  [x] Bicubic and the starting weights evaluated on 100 DIV2K validation
+      images (see 04_Results/Completed_Experiments/phase2/)
+  [x] GPU speed/memory profiling on a Tesla T4
+  [x] Haar metric validation on DIV2K validation images
+  These are ONLY checks of tools and of the STARTING model.
+  NO GAN TRAINING RESULTS EXIST YET.
+
+PHASE 5 (pilot preparation) - IN PROGRESS, code only:
+  [x] Run protection: checkpoints, safe resume, run identity, records
+  [x] Stage-1 snapshot protection
+  [x] Approved pilot settings enforced by train.py
+  [x] Evidence capture (logs protected inside checkpoints)
+  [x] Pilot selection logic + evidence "anchor" branch (written,
+      tested on CPU, NOT yet approved by the project owner, NOT committed)
+
+
+---------------------------------------------------------------------
+3. WHAT IS STILL PENDING?
+---------------------------------------------------------------------
+
+  [ ] Phase 5 code: Groups 4-10 (widening/recovery authorization,
+      more tests, documentation, final audit)  -> see 06_Pending_Work
+  [ ] Commit all Phase 5 code (owner decision: required BEFORE the pilot)
+  [ ] Smoke test on GPU ("M8") - NOT RUN
+  [ ] Pilot training (Stage 1 + seven Stage 2 runs) - NOT RUN
+  [ ] Choosing lambda_f and lambda_fft from the pilot - PENDING
+  [ ] Main training (all three arms) - NOT READY, NOT STARTED
+  [ ] Final test evaluation on BSD100 / Urban100 - NOT DONE
+  [ ] Final report
+
+  NOT a single trained GAN checkpoint exists yet.
+
+
+---------------------------------------------------------------------
+4. WHICH FILE SHOULD I READ FIRST?
+---------------------------------------------------------------------
+
+Read in this order:
+  1. START_HERE.txt                          (this file)
+  2. PROJECT_PROGRESS_SUMMARY.txt           (what each stage achieved)
+  3. 06_Pending_Work/IMPORTANT_WARNINGS.txt  (what you must NOT run)
+  4. README_FOR_TEAMMATE.txt                 (the whole project explained)
+  5. 05_Training_Guide/HOW_TRAINING_WORKS.txt
+  6. 05_Training_Guide/HOW_TO_CONTINUE.txt   (your step-by-step plan)
+  7. 01_Project_Code/GIT_COLLABORATION.txt   (how we share work)
+
+
+---------------------------------------------------------------------
+5. WHAT SHOULD I DO FIRST? (first day checklist)
+---------------------------------------------------------------------
+
+  Step 1. Check the package is not damaged:
+            cd DualDiscGAN_SR_HANDOVER
+            sha256sum -c CHECKSUMS_SHA256.txt
+          Every line must end with "OK".
+          (On Windows use Git Bash or WSL. On macOS: shasum -a 256 -c ...)
+
+  Step 2. Read IMPORTANT_WARNINGS.txt. Do NOT start any training.
+
+  Step 3. Install the software (02_Setup_Guide/INSTALLATION.txt).
+
+  Step 4. Copy the two weight files into the code folder
+          (03_Models_and_Checkpoints/README.txt explains how).
+
+  Step 5. Run the CPU test suite (no GPU needed, no data needed).
+          The exact command is in INSTALLATION.txt.
+
+  Step 6. Talk to the project owner before changing any Phase 5 code.
+          The owner is still working on Phase 5 in parallel.
+
+
+---------------------------------------------------------------------
+6. WHAT IS IN THIS FOLDER?
+---------------------------------------------------------------------
+
+  01_Project_Code/          The full code (exact current state, including
+                            work that is not yet committed) + Git history
+  02_Setup_Guide/           Installation, Google Colab, package versions
+  03_Models_and_Checkpoints/ The two available pretrained weight files
+                            (no trained checkpoints exist yet)
+  04_Results/               Results of finished checks + test reports
+  05_Training_Guide/        How the code and the training work
+  06_Pending_Work/          What is left, known issues, warnings
+  PROJECT_PROGRESS_SUMMARY.txt  What each stage did and achieved
+  CHECKSUMS_SHA256.txt      Fingerprint of every file (to detect damage)
+  VERIFICATION_REPORT.txt   How this package was checked
+
+  NOT included on purpose:
+   - Datasets (16 GB). You download DIV2K yourself (see the guides).
+   - BSD100 and Urban100 test sets (must stay untouched for now).
+   - Temporary and cache files, and old Colab bundles.

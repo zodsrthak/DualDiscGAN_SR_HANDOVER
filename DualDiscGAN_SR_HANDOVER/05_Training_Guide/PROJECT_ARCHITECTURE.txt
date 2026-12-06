@@ -1,0 +1,85 @@
+=====================================================================
+  PROJECT ARCHITECTURE - folders and important files
+  (inside 01_Project_Code/DualDiscGAN_SR)
+=====================================================================
+
+TOP-LEVEL PYTHON FILES (the core of the project)
+---------------------------------------------------------------------
+  train.py      THE training program. Runs Stage 1 or Stage 2 (one arm),
+                saves checkpoints every 1,000 iterations, supports
+                --resume after a crash, validates on DIV2K val, writes
+                final.pt + a completed-run record. Before doing anything it
+                checks the request against the approved pilot/smoke
+                settings and refuses anything else.
+  trainer.py    One training step: first the discriminator(s) learn, then
+                the generator. Builds only the parts its arm needs.
+  models.py     The networks: RRDBNet generator, PatchGAN D_s, spectral
+                D_f. Also the strict loader for the starting weights.
+  losses.py     spectral_map (the shared FFT transform), hinge GAN
+                losses, L1, VGG perceptual loss, spectral loss L_spec.
+  data.py       Loads DIV2K, makes matched LR/HR crops in a fixed,
+                reproducible order; whole-image datasets for evaluation.
+  metrics.py    PSNR, SSIM, LPIPS, RSE, RSE_HF, RSE_bias_HF, Haar HF error.
+  evaluate.py   The locked evaluation procedure. Refuses BSD100/Urban100
+                unless --test-set-ok is given (and the analysis plan is
+                committed). Do NOT use --test-set-ok now.
+
+FOLDERS
+---------------------------------------------------------------------
+  configs/      default.yaml = EVERY hyperparameter in one file.
+                spectral_stats.json = frozen mu/sigma for the spectral map.
+  pilot/        Phase 5 "run protection" and pilot logic:
+                  config.py    the APPROVED pilot/smoke values (written in
+                               code so editing the YAML can't change them)
+                  identity.py  fingerprint of a run: code, data, config,
+                               software, model files. Resume is refused if
+                               anything changed.
+                  records.py   completed-run records (cannot be overwritten)
+                  snapshot.py  checks the Stage-1 snapshot before Stage 2
+                  evidence.py  (NEW, uncommitted) protects training/validation
+                               logs inside checkpoints; evidence "anchor"
+                               branch functions
+                  selection.py (NEW, uncommitted) the pilot selection rules
+                               (choose lambda, widen grid, detect D_f collapse)
+  utils/        Helpers: checkpoint.py (safe atomic saving), color.py (colour
+                conversions), seed.py, imresize.py (MATLAB-style bicubic),
+                pretrained.py (pinned VGG/AlexNet/LPIPS weights), runinfo.py,
+                runrecord.py.
+  scripts/      Stand-alone tools: data staging, weight download, profiling,
+                GPU checks, audits, Colab bundle builder, and
+                anchor_evidence.py (NEW, uncommitted; must not be run on the
+                real repository before the pilot is authorized).
+  tests/        The pytest test suite (about 600 tests). The test_p5_* files
+                test Phase 5.
+  notebooks/    gpu_validation_colab.py = source of the Phase 2/3 Colab
+                GPU-validation notebook.
+  docs/         Plans and records (see below).
+  results/      Saved results of finished checks (also copied to 04_Results).
+  pretrained/   INIT_RECORD.json (the .pth files are added by you, see
+                03_Models_and_Checkpoints).
+  data/         NOT included. Created when you download DIV2K.
+  runs/         NOT included (empty). Training output goes here.
+
+IMPORTANT DOCUMENTS (docs/)
+---------------------------------------------------------------------
+  project_plan.md           the locked design. Do not change the design.
+  analysis_plan.md          FROZEN statistics plan. Must NEVER be edited.
+  analysis_plan_DRAFT.md    earlier draft (history)
+  deviations.md             log of every decision D1-D22. Any change to the
+                            plan must be logged here.
+  phase5_run_protection.md  detailed description of Phase 5 protection
+  haar_hf_metric.md, phase2_audit.md, phase3_status.md   phase reports
+  synopsis_CSE63.pdf        project synopsis
+
+HOW THE PIECES CONNECT
+---------------------------------------------------------------------
+  configs/default.yaml --> train.py --> pilot/config.py (is this allowed?)
+                              |      -> pilot/identity.py (fingerprint)
+                              |      -> data.py (crops) -> trainer.py
+                              |             -> models.py + losses.py
+                              |      -> utils/checkpoint.py (save/resume)
+                              |      -> pilot/evidence.py (logs evidence)
+                              +--> final.pt + pilot/records.py record
+  pilot/selection.py reads the records + logs of all pilot runs and
+  writes a decision (selected lambda, widen or not, collapse?).
+  evaluate.py + metrics.py measure a final checkpoint.

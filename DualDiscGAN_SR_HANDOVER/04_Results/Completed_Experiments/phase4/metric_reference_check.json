@@ -1,0 +1,194 @@
+{
+ "settings": {
+  "psnr_ssim": "studio Y (BT.601, MATLAB rgb2ycbcr), uint8 input, 4-px shave, data range 255; SSIM Gaussian 11x11, sigma 1.5, K1 0.01, K2 0.03, valid filtering",
+  "lpips": "AlexNet, lpips 0.1.4, version 0.1 weights, RGB in [-1, 1], 4-px shave"
+ },
+ "reference": {
+  "basicsr": {
+   "version": "v1.4.2",
+   "commit": "651835a1b9d38dbbdaf45750f56906be2364f01a",
+   "note": "BasicSR's Y conversion expects BGR; images were flipped RGB -> BGR"
+  },
+  "skimage": "skimage.metrics on our studio-Y channel"
+ },
+ "tolerance": {
+  "psnr_db": 0.001,
+  "ssim": 0.0001,
+  "lpips": 1e-05
+ },
+ "num_rows": 10,
+ "max_abs_diff": {
+  "psnr_vs_basicsr_db": 2.2885652839477189e-07,
+  "ssim_vs_basicsr": 1.6350306664136838e-09,
+  "psnr_vs_skimage_db": 0.0,
+  "ssim_vs_skimage": 9.547918011776346e-15,
+  "lpips_vs_package": 5.960464477539063e-08,
+  "info_psnr_if_rgb_not_flipped_db": 0.6968897551783826
+ },
+ "checks": {
+  "psnr_vs_basicsr": true,
+  "ssim_vs_basicsr": true,
+  "psnr_vs_skimage": true,
+  "ssim_vs_skimage": true,
+  "lpips_vs_package": true
+ },
+ "all_pass": true,
+ "rows": [
+  {
+   "image": "0801",
+   "method": "bicubic",
+   "psnr_ours": 28.91889514296047,
+   "ssim_ours": 0.8018290866519943,
+   "psnr_basicsr": 28.9188950138594,
+   "ssim_basicsr": 0.8018290861640416,
+   "psnr_basicsr_rgb_not_flipped": 29.043232771666506,
+   "psnr_skimage": 28.91889514296047,
+   "ssim_skimage": 0.8018290866519953,
+   "lpips_ours": 0.3832683563232422,
+   "lpips_package": 0.3832683563232422
+  },
+  {
+   "image": "0801",
+   "method": "init_sr",
+   "psnr_ours": 31.324132816038667,
+   "ssim_ours": 0.8745216715477784,
+   "psnr_basicsr": 31.324132681890294,
+   "ssim_basicsr": 0.8745216714128006,
+   "psnr_basicsr_rgb_not_flipped": 31.462909744707588,
+   "psnr_skimage": 31.324132816038667,
+   "ssim_skimage": 0.8745216715477744,
+   "lpips_ours": 0.24880395829677582,
+   "lpips_package": 0.24880395829677582
+  },
+  {
+   "image": "0802",
+   "method": "bicubic",
+   "psnr_ours": 34.93095161855993,
+   "ssim_ours": 0.8953074716146805,
+   "psnr_basicsr": 34.9309513897034,
+   "ssim_basicsr": 0.8953074699796498,
+   "psnr_basicsr_rgb_not_flipped": 35.62784137373831,
+   "psnr_skimage": 34.93095161855993,
+   "ssim_skimage": 0.8953074716146843,
+   "lpips_ours": 0.1990187019109726,
+   "lpips_package": 0.1990187019109726
+  },
+  {
+   "image": "0802",
+   "method": "init_sr",
+   "psnr_ours": 37.586021526883705,
+   "ssim_ours": 0.9239947275833946,
+   "psnr_basicsr": 37.58602131402303,
+   "ssim_basicsr": 0.9239947263176286,
+   "psnr_basicsr_rgb_not_flipped": 37.99772993802813,
+   "psnr_skimage": 37.586021526883705,
+   "ssim_skimage": 0.9239947275833899,
+   "lpips_ours": 0.11475181579589844,
+   "lpips_package": 0.11475181579589844
+  },
+  {
+   "image": "0803",
+   "method": "bicubic",
+   "psnr_ours": 35.05526117052377,
+   "ssim_ours": 0.9527885933090469,
+   "psnr_basicsr": 35.05526124834421,
+   "ssim_basicsr": 0.9527885937480619,
+   "psnr_basicsr_rgb_not_flipped": 35.15869269753544,
+   "psnr_skimage": 35.05526117052377,
+   "ssim_skimage": 0.9527885933090547,
+   "lpips_ours": 0.15165050327777863,
+   "lpips_package": 0.15165051817893982
+  },
+  {
+   "image": "0803",
+   "method": "init_sr",
+   "psnr_ours": 44.012051367608784,
+   "ssim_ours": 0.9839154502572912,
+   "psnr_basicsr": 44.01205145299326,
+   "ssim_basicsr": 0.9839154503509131,
+   "psnr_basicsr_rgb_not_flipped": 43.91310302557215,
+   "psnr_skimage": 44.012051367608784,
+   "ssim_skimage": 0.9839154502572954,
+   "lpips_ours": 0.06732217222452164,
+   "lpips_package": 0.06732217967510223
+  },
+  {
+   "image": "0804",
+   "method": "bicubic",
+   "psnr_ours": 26.89838831588531,
+   "ssim_ours": 0.7363780113374387,
+   "psnr_basicsr": 26.898388261924204,
+   "ssim_basicsr": 0.7363780120300418,
+   "psnr_basicsr_rgb_not_flipped": 27.115828147994137,
+   "psnr_skimage": 26.89838831588531,
+   "ssim_skimage": 0.7363780113374292,
+   "lpips_ours": 0.46174508333206177,
+   "lpips_package": 0.46174514293670654
+  },
+  {
+   "image": "0804",
+   "method": "init_sr",
+   "psnr_ours": 29.493711804894197,
+   "ssim_ours": 0.8299047394542136,
+   "psnr_basicsr": 29.493711723217277,
+   "ssim_basicsr": 0.8299047395197896,
+   "psnr_basicsr_rgb_not_flipped": 29.587720198674706,
+   "psnr_skimage": 29.493711804894197,
+   "ssim_skimage": 0.8299047394542152,
+   "lpips_ours": 0.26081982254981995,
+   "lpips_package": 0.26081982254981995
+  },
+  {
+   "image": "0805",
+   "method": "bicubic",
+   "psnr_ours": 28.801797785790505,
+   "ssim_ours": 0.7497835103561385,
+   "psnr_basicsr": 28.80179773337137,
+   "ssim_basicsr": 0.7497835110517374,
+   "psnr_basicsr_rgb_not_flipped": 28.700757679066374,
+   "psnr_skimage": 28.801797785790505,
+   "ssim_skimage": 0.749783510356133,
+   "lpips_ours": 0.5429706573486328,
+   "lpips_package": 0.5429706573486328
+  },
+  {
+   "image": "0805",
+   "method": "init_sr",
+   "psnr_ours": 29.97552066914416,
+   "ssim_ours": 0.802982501145514,
+   "psnr_basicsr": 29.975520611556195,
+   "ssim_basicsr": 0.8029825018602632,
+   "psnr_basicsr_rgb_not_flipped": 29.90357828649588,
+   "psnr_skimage": 29.97552066914416,
+   "ssim_skimage": 0.8029825011455103,
+   "lpips_ours": 0.46205419301986694,
+   "lpips_package": 0.46205419301986694
+  }
+ ],
+ "env": {
+  "time_utc": "2026-12-04T08:07:15.535076+00:00",
+  "python": "3.13.18 (main, Oct 26 2026, 14:08:19) [Clang 23.1.3 ]",
+  "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+  "processor": "x86_64",
+  "cpu_count": 4,
+  "torch": "2.6.0+cu124",
+  "cuda_available": false,
+  "cuda_version": "12.4",
+  "cudnn": 90100,
+  "gpus": [],
+  "argv": [
+   "scripts/check_metrics_reference.py",
+   "--basicsr",
+   "/tmp/claude-0/-home-user/66bd787a-330b-5d8e-a254-9ccf0aba57c6/scratchpad/basicsr_src"
+  ],
+  "torchvision": "0.21.0+cu124",
+  "numpy": "2.2.6",
+  "PIL": "11.2.1",
+  "cv2": "4.11.0",
+  "skimage": "0.25.2",
+  "scipy": "1.15.3",
+  "lpips": "?",
+  "yaml": "6.0.2",
+  "git_commit": "d6ca2ebc305d3b1fb145a27c5029111b5e96ec14"
+ }
+}

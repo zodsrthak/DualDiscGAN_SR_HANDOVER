@@ -1,0 +1,132 @@
+# Dual-Domain GAN for 4x SISR (64x64 LR -> 256x256 SR at test time; 32->128 training crops).
+# EVERY hyperparameter lives here. The design is locked (see docs/project_plan.md);
+# changes must be logged in docs/deviations.md.
+
+seed: 0                       # global seed (data order, sampling, init of new layers)
+scale: 4
+
+paths:
+  data_root: ./data           # LOCAL disk (staged by scripts/stage_data.sh)
+  cache_root: ./data/_npy     # uncompressed .npy copies of training PNGs (mmap'd for fast crops)
+  runs_root: ./runs           # checkpoints + logs (may point to a mounted drive)
+  div2k_train_hr: DIV2K/DIV2K_train_HR
+  div2k_train_lr: DIV2K/DIV2K_train_LR_bicubic/X4
+  div2k_valid_hr: DIV2K/DIV2K_valid_HR
+  div2k_valid_lr: DIV2K/DIV2K_valid_LR_bicubic/X4
+  bsd100_hr: benchmark/BSD100/HR          # TEST ONLY - never used for tuning / ckpt choice
+  bsd100_lr: benchmark/BSD100/LR_bicubic/X4
+  urban100_hr: benchmark/Urban100/HR      # TEST ONLY
+  urban100_lr: benchmark/Urban100/LR_bicubic/X4
+
+data:
+  hr_crop: 128
+  lr_crop: 32
+  augment: true               # h-flip, v-flip, 90-degree rotation (identical on LR/HR)
+  effective_batch: 16
+  microbatch: 16              # T4-profiled 2026-12-03 (D17); effective_batch % microbatch == 0
+  num_workers: 4
+  use_npy_cache: true
+  pilot_num_images: 200       # first N DIV2K train images for the pilot (sorted order)
+
+generator:                    # RRDBNet (ESRGAN-style), no BN
+  in_nc: 3
+  out_nc: 3
+  nf: 64
+  nb: 23
+  gc: 32
+  res_scale: 0.2
+  lrelu_slope: 0.2
+  init_checkpoint: ./pretrained/init/RRDB_PSNR_x4.pth   # FROZEN; sha256 f372b59f22929e1bc83fa58d78215c96f976de3b2eaeee736da1b348913da6cc
+  init_sha256: f372b59f22929e1bc83fa58d78215c96f976de3b2eaeee736da1b348913da6cc
+  init_input_order: RGB       # verified on DIV2K val (RGB > BGR), see pretrained/INIT_RECORD.json
+  external_esrgan: ./pretrained/external/RRDB_ESRGAN_x4.pth   # GAN-trained, evaluation row ONLY, never an init
+
+disc_spatial:                 # RGB PatchGAN on 128x128 crops
+  channels: [64, 128, 256, 512]
+  kernel: 4
+  stride: 2
+  logit_kernel: 3
+  spectral_norm: true
+  lrelu_slope: 0.2
+
+disc_spectral:                # CNN on spectral_map(rgb)
+  channels: [64, 128, 256, 256, 512]   # 5 x [conv k3 s2, SN, LReLU]
+  kernel: 3
+  stride: 2
+  spectral_norm: true
+  lrelu_slope: 0.2
+
+spectral_map:
+  eps_mag: 1.0e-12
+  sigma_floor: 1.0e-6
+  stats_num_crops: 2000       # fixed-seed 128x128 HR TRAIN crops for frozen mu/sigma
+  stats_seed: 12345
+  stats_file: ./configs/spectral_stats.json   # frozen; committed
+
+loss:
+  w_l1: 0.01
+  w_vgg: 1.0
+  vgg_layer: conv5_4          # before ReLU, L1 feature distance
+  lambda_s: 0.005             # fixed
+  lambda_f: 0.005             # tuned in pilot from {0.002, 0.005, 0.02}
+  lambda_fft: 0.1             # tuned in pilot from {0.01, 0.1, 1.0}
+  spectral_ramp_iters: 2000   # 0 -> target linearly at start of Stage 2 (both spectral arms)
+  gan_type: hinge
+
+optim:
+  betas: [0.9, 0.999]
+  lr_g: 1.0e-4
+  lr_ds: 1.0e-4
+  lr_df: 5.0e-5
+  grad_clip_g: 10.0
+  amp: true                   # fp16 autocast on CUDA; FFT always fp32 with autocast disabled
+  amp_cpu: false              # tests only: also use fp16 autocast + GradScaler on CPU
+  ema: false
+
+train:
+  stage1_iters: 30000         # set from pilot speed measurements
+  stage2_iters: 20000         # T2 >= 20k; set from pilot
+  lr_milestones_frac: [0.5, 0.75]   # Stage 2 only, x0.5 for every optimizer
+  lr_gamma: 0.5
+  ckpt_every: 1000            # atomic save
+  val_every: 2000             # DIV2K val, monitoring only (0 disables)
+  val_limit: null             # null = all 100 DIV2K val images
+  log_every: 100
+  fallback_l1_iters: 30000    # only if no verifiable PSNR RRDB checkpoint
+
+pilot:                        # Phase 5 pilot (D22). Checked by pilot/config.py: values must equal the approved ones.
+  num_images: 200             # DIV2K train 0001-0200 (first 200 in sorted order)
+  stage1_iters: 2000          # shared pilot Stage 1 (G + D_s from the frozen init)
+  stage2_iters: 4000          # per pilot Stage-2 run; spectral ramp = first 2,000 Stage-2 iterations
+  lambda_f_grid: [0.002, 0.005, 0.02]
+  lambda_fft_grid: [0.01, 0.1, 1.0]
+  widen:                      # tried in this order when the selected lambda is at an edge
+    lambda_f: {below: [0.001, 0.0005], above: [0.05, 0.1]}
+    lambda_fft: {below: [0.001, 0.0001], above: [10.0, 100.0]}
+  max_extra_runs_per_arm: 2
+  lpips_margin: 0.005         # qualifies if LPIPS <= LPIPS(pilot baseline) + 0.005 (inclusive)
+  collapse:                   # D_f collapse (dual runs only); ALL three conditions = collapsed
+    window_iters: 1000        # last 1,000 Stage-2 iterations of the run
+    max_df_loss: 0.05         # mean d_f/loss below this
+    min_logit_gap: 4.0        # mean(d_f/real_logit) - mean(d_f/fake_logit) above this
+    # third condition: val RSE_HF or val LPIPS worse at the final validation than at the previous one
+  recovery_lr_df: 2.5e-5      # separate rerun of a collapsed dual run; the original run is kept
+  smoke:                      # GPU dry run (only after explicit approval)
+    stage1_iters: 10
+    stage2_iters: 10
+    arm: dual
+    val_limit: 5
+
+budget:
+  final_t4_gpu_hours: 20      # initial planning budget, final training + evaluation; re-estimated after the pilot
+
+eval:
+  shave: 4
+  lpips_net: alex
+  fp32: true
+
+rse:
+  num_bins: 64
+  r_max: 0.5
+  hf_start_bin: 16            # Python index; lower edge 0.125 cyc/px = LR Nyquist
+  log_eps: 1.0e-10

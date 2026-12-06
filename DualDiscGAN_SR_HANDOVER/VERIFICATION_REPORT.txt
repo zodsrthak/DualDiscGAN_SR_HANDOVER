@@ -1,0 +1,56 @@
+=====================================================================
+  VERIFICATION REPORT - how this handover package was checked
+  Date: 2026-12-06
+=====================================================================
+
+SOURCE
+  Original project folder, branch phase5-rebuild.
+  HEAD db92570c7a7501b90af9b2ee82342ac0dd3f9dd7, main 588e9b7c8400dc6f5e54b19e3bb1708beea3fbe0.
+  12 modified + 6 untracked (new) files, uncommitted.
+  The original repository was NOT modified: no commit, reset, stash,
+  delete, branch or worktree change. Its "git status" output was identical
+  before and after packaging. docs/analysis_plan.md SHA-256
+  e1583509add468b2cc189a73d1f77bb17dc4d6f55f056f3de1a8af7a33bad90c (unchanged).
+
+CODE COPY (01_Project_Code/DualDiscGAN_SR)
+  Made by cloning git_history/DualDiscGAN_SR.bundle (branches main and
+  phase5-rebuild) and applying git_history/uncommitted_changes.patch.
+  Every one of the 160 project files (tracked + untracked, not ignored)
+  was compared byte for byte with the original: 160 identical, 0 different.
+  "git status" in the copy shows the same 12 M + 6 ?? entries.
+  git bundle verify: "The bundle records a complete history."
+  DualDiscGAN_SR.bundle             SHA-256 92cbcecf4f9e5a7086e96457d75e44061efea7f2681d3a7e1381cd2d5597b71c
+  uncommitted_changes.patch         SHA-256 7cd3253f9703089524c38d4b3fc6e8c0e4769aad427203738ce9b1d38bfe6757
+
+MODELS (03_Models_and_Checkpoints)
+  RRDB_PSNR_x4.pth    f372b59f22929e1bc83fa58d78215c96f976de3b2eaeee736da1b348913da6cc  OK
+  RRDB_ESRGAN_x4.pth  65fece06e1ccb48853242aa972bdf00ad07a7dd8938d2dcbdf4221b59f6372ce  OK
+  (both equal to the values recorded in pretrained/INIT_RECORD.json)
+  These are the only weight files in the project. No trained checkpoint
+  exists (runs/ is empty). Nothing else was found or included.
+
+RESULTS (04_Results)
+  Exact copies of all 72 committed files under results/, plus
+  docs/phase2_audit.md and docs/phase3_status.md, plus the handover test run.
+
+TESTS
+  Full CPU suite on an identical copy of the package code:
+  593 passed, 3 skipped (no data), 4 deselected (test-set tests), 0 failed.
+  Details: 04_Results/Test_Reports/HANDOVER_TEST_RUN.txt
+
+EXCLUDED ON PURPOSE
+  - data/ (16 GB): DIV2K and the BSD100/Urban100 TEST SETS. No dataset
+    image is in this package. No test-set file was opened while making it.
+  - dist/ (old Colab bundles and notebooks from earlier commits).
+  - runs/ (empty), __pycache__/, .pytest_cache/, temporary files.
+  - ~545 MB of git-ignored Phase 2 per-image output pictures.
+
+NO training, experiment, smoke test, GPU job, Colab bundle generation or
+evidence commit was performed to make this package.
+
+INTEGRITY
+  CHECKSUMS_SHA256.txt lists the SHA-256 of every file in this folder
+  (except itself). Check with:   sha256sum -c CHECKSUMS_SHA256.txt
+  The ZIP was also extracted to a separate folder and every checksum was
+  verified there. (The ZIP's own SHA-256 is given separately by the
+  sender, since a file cannot contain its own fingerprint.)

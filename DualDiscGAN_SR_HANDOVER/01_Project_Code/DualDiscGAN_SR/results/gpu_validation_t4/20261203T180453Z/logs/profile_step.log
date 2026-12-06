@@ -1,0 +1,16 @@
+$ /usr/bin/python3 scripts/profile_step.py --require-cuda
+{"arm": "baseline", "microbatch": 16, "sec_per_iter": 0.4240391969680786, "it_per_s": 2.358272553929205, "amp": true, "peak_allocated_GB": 2.654872576, "peak_reserved_GB": 2.730491904}
+{"arm": "spectral_loss", "microbatch": 16, "sec_per_iter": 0.4153357267379761, "it_per_s": 2.4076907803090886, "amp": true, "peak_allocated_GB": 2.654938112, "peak_reserved_GB": 2.732589056}
+{"arm": "dual", "microbatch": 16, "sec_per_iter": 0.4424613952636719, "it_per_s": 2.2600841806867225, "amp": true, "peak_allocated_GB": 2.695778816, "peak_reserved_GB": 2.774532096}
+{"arm": "baseline", "microbatch": 8, "sec_per_iter": 0.526197361946106, "it_per_s": 1.9004276195942267, "amp": true, "peak_allocated_GB": 1.622636544, "peak_reserved_GB": 1.692401664}
+{"arm": "spectral_loss", "microbatch": 8, "sec_per_iter": 0.5971474885940552, "it_per_s": 1.674628159877947, "amp": true, "peak_allocated_GB": 1.622637056, "peak_reserved_GB": 1.696595968}
+{"arm": "dual", "microbatch": 8, "sec_per_iter": 0.5600362062454224, "it_per_s": 1.7855988395896212, "amp": true, "peak_allocated_GB": 1.660332032, "peak_reserved_GB": 1.736441856}
+{"arm": "baseline", "microbatch": 4, "sec_per_iter": 1.0359745264053344, "it_per_s": 0.9652746998228227, "amp": true, "peak_allocated_GB": 1.057690624, "peak_reserved_GB": 1.092616192}
+{"arm": "spectral_loss", "microbatch": 4, "sec_per_iter": 1.0159578800201416, "it_per_s": 0.9842927740076929, "amp": true, "peak_allocated_GB": 1.057691136, "peak_reserved_GB": 1.094713344}
+{"arm": "dual", "microbatch": 4, "sec_per_iter": 1.0655484199523926, "it_per_s": 0.9384838654677736, "amp": true, "peak_allocated_GB": 1.090143232, "peak_reserved_GB": 1.119879168}
+{"arm": "baseline", "microbatch": 2, "sec_per_iter": 1.970442795753479, "it_per_s": 0.5075001426862582, "amp": true, "peak_allocated_GB": 0.771276288, "peak_reserved_GB": 0.799014912}
+{"arm": "spectral_loss", "microbatch": 2, "sec_per_iter": 2.107521986961365, "it_per_s": 0.4744908979297553, "amp": true, "peak_allocated_GB": 0.7712768, "peak_reserved_GB": 0.799014912}
+{"arm": "dual", "microbatch": 2, "sec_per_iter": 2.126983618736267, "it_per_s": 0.4701493660746401, "amp": true, "peak_allocated_GB": 0.809981952, "peak_reserved_GB": 0.826277888}
+recommended microbatch: 16
+
+[exit code 0]

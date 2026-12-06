@@ -1,0 +1,63 @@
+{
+ "label": "warm",
+ "stage": 1,
+ "git_commit": "2cc187714899623db4180f325cf3d54fbd24bb53",
+ "git_tracked_files_modified": true,
+ "code_identity_sha256": "79292ed59e1928c04e4e056bb5e4df058854d3f67164db3c9e7ef322c6012f67",
+ "measured_utc": "2026-12-05T09:44:52Z",
+ "machine": {
+  "hostname_kind": "other",
+  "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cpus": 4,
+  "ram_gb": 16.5,
+  "data_filesystem": "/dev/vda ext4"
+ },
+ "software": {
+  "python": "3.13.18",
+  "torch": "2.6.0+cu124",
+  "torchvision": "0.21.0+cu124",
+  "numpy": "2.2.6",
+  "pillow": "11.2.1",
+  "lpips": "0.1.4",
+  "opencv": "4.11.0",
+  "cuda": "12.4",
+  "cudnn": 90100
+ },
+ "report": {
+  "device": "cpu",
+  "gpu_name": null
+ },
+ "inputs": {
+  "train_pairs": 200,
+  "train_names": [
+   "0001",
+   "0200"
+  ],
+  "val_pairs": 100,
+  "val_names": [
+   "0801",
+   "0900"
+  ],
+  "MB": {
+   "train_png": 925.9,
+   "npy_cache": 1775.1,
+   "val_png": 481.0,
+   "init_and_stats": 66.9,
+   "vgg19_alexnet": 819.1
+  },
+  "code_files": 17
+ },
+ "seconds": {
+  "dataset_and_cache_check": 0.04,
+  "model": 2.11,
+  "data": 3.71,
+  "code": 0.05,
+  "software": 0.03,
+  "build_identity_again_same_process": 3.14
+ },
+ "process_total_seconds_incl_imports": 10.61,
+ "identity_json_bytes": 85605,
+ "distinct_files_opened": 3524,
+ "test_set_paths_opened": []
+}

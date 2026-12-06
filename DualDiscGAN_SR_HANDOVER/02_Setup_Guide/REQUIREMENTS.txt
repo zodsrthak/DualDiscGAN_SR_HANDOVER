@@ -1,0 +1,22 @@
+# REQUIREMENTS.txt - exact copy of requirements.txt from the code folder.
+# Install with:  pip install -r requirements.txt   (run inside the code folder)
+# These versions are PINNED (fixed). Do not upgrade them: all pilot runs must use
+# identical software, and the run protection records the versions.
+# Tested: Python 3.13 (CPU, Linux) and Colab T4 (torch 2.6.0+cu124, Python 3.13).
+# ---------------------------------------------------------------------------
+# Pinned versions (tested on CPU, Python 3.13.18, Linux). Wheels exist for Python 3.10-3.13.
+# On a CUDA machine install torch/torchvision from the matching PyTorch index if needed,
+# e.g. pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu124
+torch==2.6.0
+torchvision==0.21.0
+numpy==2.2.6
+pillow==11.2.1
+opencv-python-headless==4.11.0.86
+PyYAML==6.0.2
+scikit-image==0.25.2
+scipy==1.15.3
+matplotlib==3.10.3
+lpips==0.1.4
+pytorch-fid==0.3.0
+tqdm==4.67.1
+pytest==8.3.5

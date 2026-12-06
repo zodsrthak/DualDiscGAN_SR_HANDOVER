@@ -1,0 +1,14 @@
+$ /usr/bin/python3 scripts/profile_generator.py --require-cuda
+{"microbatch": 1, "amp_fp16": true, "sec_per_step": 0.16444265842437744, "samples_per_sec": 6.081147128011628, "peak_allocated_GB": 0.423723008, "peak_reserved_GB": 0.44040192}
+{"microbatch": 2, "amp_fp16": true, "sec_per_step": 0.1665330171585083, "samples_per_sec": 12.009630487246707, "peak_allocated_GB": 0.546228224, "peak_reserved_GB": 0.570425344}
+{"microbatch": 4, "amp_fp16": true, "sec_per_step": 0.16740405559539795, "samples_per_sec": 23.894283718356718, "peak_allocated_GB": 0.798578688, "peak_reserved_GB": 0.853540864}
+{"microbatch": 8, "amp_fp16": true, "sec_per_step": 0.19791054725646973, "samples_per_sec": 40.422302453809614, "peak_allocated_GB": 1.298561024, "peak_reserved_GB": 1.400897536}
+{"microbatch": 16, "amp_fp16": true, "sec_per_step": 0.2621448993682861, "samples_per_sec": 61.03494685022147, "peak_allocated_GB": 2.261301248, "peak_reserved_GB": 2.466250752}
+{"microbatch": 1, "amp_fp16": false, "sec_per_step": 0.11640987396240235, "samples_per_sec": 8.59033659226344, "peak_allocated_GB": 0.500288512, "peak_reserved_GB": 0.541065216}
+{"microbatch": 2, "amp_fp16": false, "sec_per_step": 0.1160355567932129, "samples_per_sec": 17.236096031875835, "peak_allocated_GB": 0.739949568, "peak_reserved_GB": 0.826277888}
+{"microbatch": 4, "amp_fp16": false, "sec_per_step": 0.1278702735900879, "samples_per_sec": 31.281703618017968, "peak_allocated_GB": 1.239376896, "peak_reserved_GB": 1.38412032}
+{"microbatch": 8, "amp_fp16": false, "sec_per_step": 0.26769390106201174, "samples_per_sec": 29.884879589194625, "peak_allocated_GB": 2.26257408, "peak_reserved_GB": 2.447376384}
+{"microbatch": 16, "amp_fp16": false, "sec_per_step": 0.44281373023986814, "samples_per_sec": 36.13257427978339, "peak_allocated_GB": 4.286948352, "peak_reserved_GB": 4.632608768}
+params: 16697987 -> results/phase2/profile_generator.json
+
+[exit code 0]

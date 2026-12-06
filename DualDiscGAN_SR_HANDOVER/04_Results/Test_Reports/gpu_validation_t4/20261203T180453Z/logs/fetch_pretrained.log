@@ -1,0 +1,5 @@
+$ bash scripts/fetch_pretrained.sh
+[ok  ] pretrained/init/RRDB_PSNR_x4.pth  (from https://drive.usercontent.google.com/download)
+[ok  ] pretrained/external/RRDB_ESRGAN_x4.pth  (from https://drive.usercontent.google.com/download)
+
+[exit code 0]

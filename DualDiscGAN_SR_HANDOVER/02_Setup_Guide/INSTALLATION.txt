@@ -1,0 +1,134 @@
+=====================================================================
+  INSTALLATION (local computer, Linux / macOS / Windows with WSL)
+=====================================================================
+
+The code was tested with Python 3.13 on Linux (CPU) and on a Google
+Colab Tesla T4 GPU. Pinned package versions are in REQUIREMENTS.txt
+(identical copy of requirements.txt in the code folder).
+
+Terms:
+  virtual environment = a private folder of Python packages for this
+                        project, so it doesn't mix with other projects.
+  pip                 = Python's package installer.
+
+
+---------------------------------------------------------------------
+STEP 1 - Get the code onto your computer
+---------------------------------------------------------------------
+
+Unzip DualDiscGAN_SR_HANDOVER.zip. Then move the code folder to a
+convenient place, for example your home folder:
+
+  cp -r DualDiscGAN_SR_HANDOVER/01_Project_Code/DualDiscGAN_SR ~/DualDiscGAN_SR
+  cd ~/DualDiscGAN_SR
+
+This folder is a complete Git repository (hidden .git folder inside).
+Check it:
+
+  git status
+  git log --oneline -3
+
+You should see branch "phase5-rebuild", last commit db92570, and a list of
+modified (M) and new (??) files. That is CORRECT: these are the newest
+changes, deliberately left uncommitted. Don't delete them.
+
+
+---------------------------------------------------------------------
+STEP 2 - Create a virtual environment and install packages
+---------------------------------------------------------------------
+
+  python3 -m venv .venv
+  source .venv/bin/activate          (Windows PowerShell: .venv\Scripts\Activate.ps1)
+  python -m pip install --upgrade pip
+  pip install -r requirements.txt
+
+On a computer with an NVIDIA GPU (CUDA 12.4), install the matching torch
+build instead:
+
+  pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu124
+
+Check:
+
+  python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+
+Note: the run protection records software versions. Pilot runs must all
+use the SAME versions. Do not upgrade packages.
+
+
+---------------------------------------------------------------------
+STEP 3 - Put the pretrained weights in place
+---------------------------------------------------------------------
+
+Copy from this package (run from the folder that holds both the
+handover folder and ~/DualDiscGAN_SR, adjust paths if needed):
+
+  mkdir -p ~/DualDiscGAN_SR/pretrained/init ~/DualDiscGAN_SR/pretrained/external
+  cp DualDiscGAN_SR_HANDOVER/03_Models_and_Checkpoints/pretrained/init/RRDB_PSNR_x4.pth ~/DualDiscGAN_SR/pretrained/init/
+  cp DualDiscGAN_SR_HANDOVER/03_Models_and_Checkpoints/pretrained/external/RRDB_ESRGAN_x4.pth ~/DualDiscGAN_SR/pretrained/external/
+
+Verify the fingerprints (must print OK twice):
+
+  cd ~/DualDiscGAN_SR
+  sha256sum -c ../DualDiscGAN_SR_HANDOVER/03_Models_and_Checkpoints/EXPECTED_SHA256.txt
+
+(This works if the handover folder sits next to ~/DualDiscGAN_SR. Otherwise
+give the right path.)
+
+Alternative: download them again (verifies hashes automatically):
+
+  bash scripts/fetch_pretrained.sh
+
+
+---------------------------------------------------------------------
+STEP 4 - Run the CPU test suite (safe; no training, no GPU)
+---------------------------------------------------------------------
+
+ALWAYS deselect the 4 tests that open BSD100/Urban100 files (see
+IMPORTANT_WARNINGS.txt). Copy the whole command:
+
+  python -m pytest -q \
+    --deselect "tests/test_real_data.py::test_counts_and_4x_sizes[bsd100-100]" \
+    --deselect "tests/test_real_data.py::test_counts_and_4x_sizes[urban100-100]" \
+    --deselect tests/test_real_data.py::test_eval_dataset_loads \
+    --deselect tests/test_real_data.py::test_manifest_sample
+
+Without the data/ folder, the real-data tests are skipped. That's normal.
+The full suite takes a long time on CPU (see
+04_Results/Test_Reports/HANDOVER_TEST_RUN.txt for the measured time).
+Quicker version (skips the "slow" tests): add  -m "not slow"
+
+
+---------------------------------------------------------------------
+STEP 5 - Download the training data (DIV2K only)
+---------------------------------------------------------------------
+
+Needs about 4 GB download and about 15 GB of disk (images + cache).
+Keep data/ on a LOCAL disk (not a network drive).
+
+IMPORTANT: scripts/stage_data.sh downloads DIV2K AND the BSD100 and
+Urban100 test sets. During Phase 5 the test sets must stay untouched.
+Recommended: download DIV2K only, with these commands (the same URLs
+and layout that stage_data.sh uses for DIV2K):
+
+  cd ~/DualDiscGAN_SR
+  mkdir -p data/_raw data/DIV2K
+  for f in DIV2K_train_HR DIV2K_valid_HR DIV2K_train_LR_bicubic_X4 DIV2K_valid_LR_bicubic_X4; do
+    curl -fL --retry 3 -C - -o data/_raw/$f.zip https://data.vision.ee.ethz.ch/cvl/DIV2K/$f.zip
+    unzip -q -o data/_raw/$f.zip -d data/DIV2K
+  done
+  python scripts/make_manifest.py --root data
+  python scripts/protect_data.py --root data
+
+Result:
+  data/DIV2K/DIV2K_train_HR/0001.png ...
+  data/DIV2K/DIV2K_train_LR_bicubic/X4/0001x4.png ...
+  data/DIV2K/DIV2K_valid_HR/0801.png ...
+  data/manifest.csv   (file list with SHA-256 of every image)
+
+Note: this DIV2K-only route was NOT run during the handover (no
+downloads were made). The official script route (stage_data.sh) was used
+in Phase 1. If anything fails, ask the owner before using stage_data.sh.
+
+The faster ".npy cache" (about 6.7 GB in data/_npy) is written by the
+training data loader. It is checked against the PNG images before any
+training run.

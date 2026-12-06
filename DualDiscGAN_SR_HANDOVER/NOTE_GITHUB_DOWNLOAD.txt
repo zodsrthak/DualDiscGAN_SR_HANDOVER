@@ -1,0 +1,16 @@
+NOTE (GitHub copy of the handover package)
+
+This folder came from the GitHub branch "handover-package". GitHub cannot
+store a Git repository inside another one, so the hidden ".git" folder of
+01_Project_Code/DualDiscGAN_SR was left out here. Nothing is lost: the full
+history is in 01_Project_Code/git_history/DualDiscGAN_SR.bundle.
+
+To get a working Git repository of the code, use either:
+  (a) the branch "handover-2026-12-06" of this same GitHub repository
+      (git clone -b handover-2026-12-06 <repository URL>), or
+  (b) the bundle:
+      git clone -b phase5-rebuild 01_Project_Code/git_history/DualDiscGAN_SR.bundle DualDiscGAN_SR
+      cd DualDiscGAN_SR && git apply --binary ../01_Project_Code/git_history/uncommitted_changes.patch
+
+CHECKSUMS_SHA256.txt here was regenerated for this copy (it does not list
+the left-out .git files). Check with:  sha256sum -c CHECKSUMS_SHA256.txt

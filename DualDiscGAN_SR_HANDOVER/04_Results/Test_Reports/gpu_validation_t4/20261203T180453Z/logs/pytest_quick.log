@@ -1,0 +1,11 @@
+$ /usr/bin/python3 -m pytest -q -p no:warnings -m not slow -rs --junitxml=/content/gpu_validation_local/20261203T180453Z/pytest_junit.xml
+.......................................................sssssss           [100%]
+- generated xml file: /content/gpu_validation_local/20261203T180453Z/pytest_junit.xml -
+=========================== short test summary info ============================
+SKIPPED [4] tests/test_real_data.py:27: data not staged
+SKIPPED [1] tests/test_real_data.py:40: data not staged
+SKIPPED [1] tests/test_real_data.py:47: data not staged
+SKIPPED [1] tests/test_real_data.py:53: data not staged
+55 passed, 7 skipped, 3 deselected in 37.34s
+
+[exit code 0]

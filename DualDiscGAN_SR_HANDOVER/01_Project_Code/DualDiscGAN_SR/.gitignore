@@ -1,0 +1,10 @@
+data/
+runs/
+__pycache__/
+.pytest_cache/
+*.pt
+.tmp_*
+*.pth
+dist/
+results/**/images/
+results/phase2/audit/alignment_colour/tiles/

@@ -1,0 +1,632 @@
+/usr/local/lib/python3.13/site-packages/torchvision/models/_utils.py:208: UserWarning: The parameter 'pretrained' is deprecated since 0.13 and may be removed in the future, please use 'weights' instead.
+  warnings.warn(
+/usr/local/lib/python3.13/site-packages/torchvision/models/_utils.py:223: UserWarning: Arguments other than a weight enum or `None` for 'weights' are deprecated since 0.13 and may be removed in the future. The current behavior is equivalent to passing `weights=AlexNet_Weights.IMAGENET1K_V1`. You can also use `weights=AlexNet_Weights.DEFAULT` to get the most up-to-date weights.
+  warnings.warn(msg)
+0 of 100 images already done; computing 100
+[1/100] 0801 psnr_y=28.9189 ssim_y=0.8018 lpips=0.3833 rse=3.8307 rse_hf=4.9463 rse_bias_hf=-4.9463  (4s)
+[2/100] 0802 psnr_y=34.9310 ssim_y=0.8953 lpips=0.1990 rse=3.9491 rse_hf=5.1076 rse_bias_hf=-5.1076  (7s)
+[3/100] 0803 psnr_y=35.0553 ssim_y=0.9528 lpips=0.1517 rse=3.6071 rse_hf=4.6548 rse_bias_hf=-4.6548  (12s)
+[4/100] 0804 psnr_y=26.8984 ssim_y=0.7364 lpips=0.4617 rse=4.9125 rse_hf=6.3825 rse_bias_hf=-6.3825  (15s)
+[5/100] 0805 psnr_y=28.8018 ssim_y=0.7498 lpips=0.5430 rse=4.6255 rse_hf=6.0114 rse_bias_hf=-6.0114  (18s)
+[6/100] 0806 psnr_y=28.1841 ssim_y=0.8318 lpips=0.3261 rse=5.0305 rse_hf=6.5489 rse_bias_hf=-6.5489  (22s)
+[7/100] 0807 psnr_y=20.9238 ssim_y=0.4508 lpips=0.6660 rse=5.9084 rse_hf=7.7116 rse_bias_hf=-7.7116  (24s)
+[8/100] 0808 psnr_y=26.8355 ssim_y=0.7853 lpips=0.3660 rse=5.4053 rse_hf=7.0385 rse_bias_hf=-7.0385  (28s)
+[9/100] 0809 psnr_y=31.9797 ssim_y=0.8340 lpips=0.3335 rse=3.6311 rse_hf=4.6838 rse_bias_hf=-4.6838  (32s)
+[10/100] 0810 psnr_y=26.9728 ssim_y=0.7466 lpips=0.4941 rse=5.1751 rse_hf=6.7432 rse_bias_hf=-6.7432  (36s)
+[11/100] 0811 psnr_y=29.0753 ssim_y=0.7580 lpips=0.4884 rse=4.7245 rse_hf=6.1400 rse_bias_hf=-6.1400  (39s)
+[12/100] 0812 psnr_y=26.8503 ssim_y=0.7550 lpips=0.4202 rse=4.6615 rse_hf=6.0337 rse_bias_hf=-6.0337  (43s)
+[13/100] 0813 psnr_y=30.2064 ssim_y=0.8580 lpips=0.3397 rse=4.5702 rse_hf=5.9318 rse_bias_hf=-5.9318  (46s)
+[14/100] 0814 psnr_y=27.9497 ssim_y=0.8736 lpips=0.2430 rse=4.9505 rse_hf=6.4276 rse_bias_hf=-6.4276  (49s)
+[15/100] 0815 psnr_y=33.8169 ssim_y=0.9121 lpips=0.2578 rse=4.2768 rse_hf=5.5450 rse_bias_hf=-5.5450  (53s)
+[16/100] 0816 psnr_y=31.0031 ssim_y=0.8159 lpips=0.4250 rse=4.4154 rse_hf=5.7225 rse_bias_hf=-5.7225  (56s)
+[17/100] 0817 psnr_y=31.7888 ssim_y=0.8670 lpips=0.3246 rse=4.5378 rse_hf=5.8928 rse_bias_hf=-5.8928  (61s)
+[18/100] 0818 psnr_y=27.8443 ssim_y=0.8602 lpips=0.3260 rse=4.7836 rse_hf=6.2137 rse_bias_hf=-6.2137  (65s)
+[19/100] 0819 psnr_y=27.9596 ssim_y=0.7707 lpips=0.3919 rse=4.4886 rse_hf=5.8252 rse_bias_hf=-5.8252  (69s)
+[20/100] 0820 psnr_y=23.0106 ssim_y=0.6890 lpips=0.4760 rse=4.7827 rse_hf=6.2008 rse_bias_hf=-6.2008  (72s)
+[21/100] 0821 psnr_y=26.4504 ssim_y=0.8393 lpips=0.2515 rse=3.7880 rse_hf=4.8878 rse_bias_hf=-4.8878  (76s)
+[22/100] 0822 psnr_y=29.2832 ssim_y=0.8080 lpips=0.3599 rse=4.7074 rse_hf=6.1133 rse_bias_hf=-6.1133  (80s)
+[23/100] 0823 psnr_y=25.7064 ssim_y=0.7705 lpips=0.4122 rse=5.2305 rse_hf=6.8085 rse_bias_hf=-6.8085  (83s)
+[24/100] 0824 psnr_y=26.7285 ssim_y=0.8439 lpips=0.3694 rse=5.2296 rse_hf=6.8059 rse_bias_hf=-6.8059  (86s)
+[25/100] 0825 psnr_y=26.1568 ssim_y=0.7552 lpips=0.4588 rse=4.9172 rse_hf=6.3863 rse_bias_hf=-6.3863  (90s)
+[26/100] 0826 psnr_y=24.1653 ssim_y=0.7036 lpips=0.4647 rse=5.7321 rse_hf=7.4776 rse_bias_hf=-7.4776  (93s)
+[27/100] 0827 psnr_y=31.8541 ssim_y=0.8712 lpips=0.4509 rse=4.5518 rse_hf=5.8884 rse_bias_hf=-5.8884  (97s)
+[28/100] 0828 psnr_y=17.3957 ssim_y=0.6772 lpips=0.3924 rse=6.0300 rse_hf=7.8757 rse_bias_hf=-7.8757  (101s)
+[29/100] 0829 psnr_y=27.2571 ssim_y=0.5485 lpips=0.6353 rse=5.3592 rse_hf=6.9891 rse_bias_hf=-6.9891  (104s)
+[30/100] 0830 psnr_y=25.1258 ssim_y=0.6954 lpips=0.4524 rse=5.4607 rse_hf=7.1010 rse_bias_hf=-7.1010  (106s)
+[31/100] 0831 psnr_y=28.1414 ssim_y=0.8106 lpips=0.3828 rse=4.5567 rse_hf=5.9007 rse_bias_hf=-5.9007  (110s)
+[32/100] 0832 psnr_y=29.2257 ssim_y=0.8403 lpips=0.3295 rse=3.6950 rse_hf=4.7660 rse_bias_hf=-4.7660  (114s)
+[33/100] 0833 psnr_y=31.4200 ssim_y=0.8908 lpips=0.4019 rse=4.0767 rse_hf=5.2511 rse_bias_hf=-5.2511  (117s)
+[34/100] 0834 psnr_y=25.8534 ssim_y=0.7410 lpips=0.3782 rse=5.1239 rse_hf=6.6706 rse_bias_hf=-6.6706  (121s)
+[35/100] 0835 psnr_y=23.5599 ssim_y=0.5430 lpips=0.6527 rse=5.5493 rse_hf=7.2373 rse_bias_hf=-7.2373  (126s)
+[36/100] 0836 psnr_y=24.4980 ssim_y=0.7196 lpips=0.4127 rse=5.3934 rse_hf=7.0165 rse_bias_hf=-7.0165  (130s)
+[37/100] 0837 psnr_y=25.1375 ssim_y=0.7444 lpips=0.4734 rse=5.0297 rse_hf=6.5377 rse_bias_hf=-6.5377  (134s)
+[38/100] 0838 psnr_y=38.5887 ssim_y=0.9211 lpips=0.4043 rse=3.7336 rse_hf=4.8236 rse_bias_hf=-4.8236  (137s)
+[39/100] 0839 psnr_y=29.4442 ssim_y=0.8011 lpips=0.3632 rse=4.6200 rse_hf=6.0009 rse_bias_hf=-6.0009  (140s)
+[40/100] 0840 psnr_y=28.3769 ssim_y=0.7777 lpips=0.4522 rse=4.5683 rse_hf=5.9325 rse_bias_hf=-5.9325  (144s)
+[41/100] 0841 psnr_y=27.6189 ssim_y=0.8120 lpips=0.4037 rse=5.0667 rse_hf=6.5956 rse_bias_hf=-6.5956  (147s)
+[42/100] 0842 psnr_y=29.5826 ssim_y=0.8319 lpips=0.3042 rse=4.6196 rse_hf=6.0005 rse_bias_hf=-6.0005  (151s)
+[43/100] 0843 psnr_y=38.7952 ssim_y=0.9791 lpips=0.0822 rse=4.4284 rse_hf=5.7480 rse_bias_hf=-5.7480  (154s)
+[44/100] 0844 psnr_y=39.9842 ssim_y=0.9840 lpips=0.0721 rse=3.3124 rse_hf=4.2608 rse_bias_hf=-4.2608  (157s)
+[45/100] 0845 psnr_y=22.7713 ssim_y=0.6745 lpips=0.5587 rse=5.3034 rse_hf=6.9127 rse_bias_hf=-6.9127  (161s)
+[46/100] 0846 psnr_y=23.5179 ssim_y=0.7168 lpips=0.4182 rse=5.4650 rse_hf=7.1026 rse_bias_hf=-7.1026  (164s)
+[47/100] 0847 psnr_y=26.5714 ssim_y=0.7658 lpips=0.4089 rse=4.9241 rse_hf=6.3959 rse_bias_hf=-6.3959  (168s)
+[48/100] 0848 psnr_y=26.3675 ssim_y=0.7100 lpips=0.5024 rse=5.3074 rse_hf=6.9182 rse_bias_hf=-6.9182  (172s)
+[49/100] 0849 psnr_y=21.0244 ssim_y=0.6340 lpips=0.5902 rse=5.2293 rse_hf=6.8113 rse_bias_hf=-6.8113  (176s)
+[50/100] 0850 psnr_y=28.1060 ssim_y=0.7905 lpips=0.4554 rse=5.0655 rse_hf=6.5903 rse_bias_hf=-6.5903  (180s)
+[51/100] 0851 psnr_y=28.1825 ssim_y=0.8605 lpips=0.2892 rse=4.7913 rse_hf=6.2292 rse_bias_hf=-6.2292  (183s)
+[52/100] 0852 psnr_y=30.0165 ssim_y=0.7966 lpips=0.4219 rse=5.1144 rse_hf=6.6612 rse_bias_hf=-6.6612  (186s)
+[53/100] 0853 psnr_y=32.6958 ssim_y=0.9240 lpips=0.2291 rse=4.2269 rse_hf=5.4742 rse_bias_hf=-5.4742  (190s)
+[54/100] 0854 psnr_y=24.6867 ssim_y=0.6854 lpips=0.4600 rse=5.2757 rse_hf=6.8689 rse_bias_hf=-6.8689  (192s)
+[55/100] 0855 psnr_y=29.3677 ssim_y=0.7444 lpips=0.5790 rse=4.9206 rse_hf=6.4027 rse_bias_hf=-6.4027  (198s)
+[56/100] 0856 psnr_y=26.4129 ssim_y=0.6604 lpips=0.5710 rse=5.1564 rse_hf=6.7109 rse_bias_hf=-6.7109  (201s)
+[57/100] 0857 psnr_y=35.4487 ssim_y=0.8284 lpips=0.6481 rse=4.1405 rse_hf=5.3623 rse_bias_hf=-5.3623  (205s)
+[58/100] 0858 psnr_y=28.2330 ssim_y=0.7410 lpips=0.4833 rse=4.9556 rse_hf=6.4496 rse_bias_hf=-6.4496  (209s)
+[59/100] 0859 psnr_y=25.3247 ssim_y=0.6325 lpips=0.5687 rse=5.1420 rse_hf=6.6974 rse_bias_hf=-6.6974  (213s)
+[60/100] 0860 psnr_y=21.0309 ssim_y=0.5397 lpips=0.6141 rse=5.3880 rse_hf=7.0230 rse_bias_hf=-7.0230  (217s)
+[61/100] 0861 psnr_y=22.3910 ssim_y=0.6547 lpips=0.5784 rse=5.4358 rse_hf=7.0810 rse_bias_hf=-7.0810  (221s)
+[62/100] 0862 psnr_y=33.7795 ssim_y=0.8346 lpips=0.4725 rse=4.7766 rse_hf=6.2111 rse_bias_hf=-6.2111  (224s)
+[63/100] 0863 psnr_y=33.4142 ssim_y=0.8976 lpips=0.2501 rse=4.5317 rse_hf=5.8765 rse_bias_hf=-5.8765  (227s)
+[64/100] 0864 psnr_y=29.9031 ssim_y=0.7551 lpips=0.4940 rse=4.5753 rse_hf=5.9304 rse_bias_hf=-5.9304  (230s)
+[65/100] 0865 psnr_y=27.6875 ssim_y=0.7397 lpips=0.5403 rse=5.0415 rse_hf=6.5484 rse_bias_hf=-6.5484  (234s)
+[66/100] 0866 psnr_y=25.7691 ssim_y=0.7692 lpips=0.3931 rse=4.2566 rse_hf=5.5155 rse_bias_hf=-5.5155  (238s)
+[67/100] 0867 psnr_y=27.1511 ssim_y=0.7774 lpips=0.3760 rse=4.8167 rse_hf=6.2435 rse_bias_hf=-6.2435  (241s)
+[68/100] 0868 psnr_y=30.9024 ssim_y=0.9379 lpips=0.1081 rse=4.8282 rse_hf=6.2790 rse_bias_hf=-6.2790  (244s)
+[69/100] 0869 psnr_y=24.0909 ssim_y=0.7497 lpips=0.4088 rse=5.7014 rse_hf=7.4460 rse_bias_hf=-7.4460  (247s)
+[70/100] 0870 psnr_y=28.2622 ssim_y=0.8051 lpips=0.3941 rse=4.2507 rse_hf=5.5078 rse_bias_hf=-5.5078  (252s)
+[71/100] 0871 psnr_y=30.9509 ssim_y=0.8650 lpips=0.3150 rse=4.4852 rse_hf=5.8151 rse_bias_hf=-5.8151  (255s)
+[72/100] 0872 psnr_y=23.6917 ssim_y=0.6277 lpips=0.5272 rse=5.4721 rse_hf=7.1395 rse_bias_hf=-7.1395  (259s)
+[73/100] 0873 psnr_y=24.0001 ssim_y=0.6670 lpips=0.5489 rse=5.4754 rse_hf=7.1316 rse_bias_hf=-7.1316  (262s)
+[74/100] 0874 psnr_y=29.5891 ssim_y=0.7602 lpips=0.4751 rse=4.6744 rse_hf=6.0573 rse_bias_hf=-6.0573  (265s)
+[75/100] 0875 psnr_y=23.6675 ssim_y=0.5734 lpips=0.5868 rse=5.3595 rse_hf=6.9722 rse_bias_hf=-6.9722  (269s)
+[76/100] 0876 psnr_y=22.5351 ssim_y=0.5117 lpips=0.6583 rse=5.6182 rse_hf=7.3304 rse_bias_hf=-7.3304  (273s)
+[77/100] 0877 psnr_y=36.9072 ssim_y=0.9512 lpips=0.2260 rse=3.7591 rse_hf=4.8559 rse_bias_hf=-4.8559  (275s)
+[78/100] 0878 psnr_y=30.3125 ssim_y=0.8553 lpips=0.3834 rse=4.2524 rse_hf=5.5080 rse_bias_hf=-5.5080  (279s)
+[79/100] 0879 psnr_y=26.7570 ssim_y=0.8254 lpips=0.2965 rse=5.2144 rse_hf=6.7798 rse_bias_hf=-6.7798  (284s)
+[80/100] 0880 psnr_y=31.9079 ssim_y=0.8798 lpips=0.2415 rse=4.5346 rse_hf=5.8881 rse_bias_hf=-5.8881  (286s)
+[81/100] 0881 psnr_y=26.3847 ssim_y=0.7514 lpips=0.3859 rse=5.5125 rse_hf=7.1907 rse_bias_hf=-7.1907  (289s)
+[82/100] 0882 psnr_y=32.8347 ssim_y=0.9471 lpips=0.1676 rse=4.5796 rse_hf=5.9459 rse_bias_hf=-5.9459  (293s)
+[83/100] 0883 psnr_y=26.6724 ssim_y=0.6994 lpips=0.4433 rse=4.1935 rse_hf=5.4278 rse_bias_hf=-5.4278  (296s)
+[84/100] 0884 psnr_y=25.9326 ssim_y=0.6812 lpips=0.5202 rse=5.1293 rse_hf=6.6652 rse_bias_hf=-6.6652  (299s)
+[85/100] 0885 psnr_y=23.2377 ssim_y=0.5153 lpips=0.6012 rse=5.7729 rse_hf=7.5257 rse_bias_hf=-7.5257  (302s)
+[86/100] 0886 psnr_y=35.3244 ssim_y=0.9233 lpips=0.3326 rse=3.7964 rse_hf=4.9008 rse_bias_hf=-4.9008  (305s)
+[87/100] 0887 psnr_y=24.8151 ssim_y=0.7020 lpips=0.4062 rse=5.1519 rse_hf=6.6916 rse_bias_hf=-6.6916  (308s)
+[88/100] 0888 psnr_y=29.0522 ssim_y=0.8448 lpips=0.3286 rse=4.3795 rse_hf=5.6748 rse_bias_hf=-5.6748  (312s)
+[89/100] 0889 psnr_y=28.7967 ssim_y=0.8534 lpips=0.2911 rse=4.1804 rse_hf=5.4134 rse_bias_hf=-5.4134  (315s)
+[90/100] 0890 psnr_y=25.9000 ssim_y=0.7074 lpips=0.4403 rse=5.5958 rse_hf=7.2909 rse_bias_hf=-7.2909  (318s)
+[91/100] 0891 psnr_y=25.1049 ssim_y=0.7275 lpips=0.4307 rse=5.0316 rse_hf=6.5320 rse_bias_hf=-6.5320  (322s)
+[92/100] 0892 psnr_y=26.5708 ssim_y=0.8042 lpips=0.3571 rse=4.6742 rse_hf=6.0588 rse_bias_hf=-6.0588  (325s)
+[93/100] 0893 psnr_y=32.5248 ssim_y=0.8280 lpips=0.5057 rse=4.3932 rse_hf=5.6991 rse_bias_hf=-5.6991  (328s)
+[94/100] 0894 psnr_y=30.7393 ssim_y=0.8636 lpips=0.3319 rse=4.4039 rse_hf=5.7080 rse_bias_hf=-5.7080  (331s)
+[95/100] 0895 psnr_y=21.0345 ssim_y=0.4991 lpips=0.6397 rse=5.4374 rse_hf=7.0922 rse_bias_hf=-7.0922  (334s)
+[96/100] 0896 psnr_y=34.9261 ssim_y=0.9451 lpips=0.2022 rse=3.6262 rse_hf=4.6777 rse_bias_hf=-4.6777  (337s)
+[97/100] 0897 psnr_y=21.9899 ssim_y=0.6261 lpips=0.5436 rse=5.1411 rse_hf=6.7003 rse_bias_hf=-6.7003  (341s)
+[98/100] 0898 psnr_y=33.0788 ssim_y=0.9095 lpips=0.3075 rse=4.2178 rse_hf=5.4648 rse_bias_hf=-5.4648  (343s)
+[99/100] 0899 psnr_y=27.5275 ssim_y=0.8397 lpips=0.3297 rse=4.8907 rse_hf=6.3755 rse_bias_hf=-6.3755  (346s)
+[100/100] 0900 psnr_y=25.2138 ssim_y=0.7793 lpips=0.3691 rse=4.8730 rse_hf=6.3170 rse_bias_hf=-6.3170  (349s)
+{
+  "psnr_y": {
+    "mean": 28.104447000061864,
+    "std": 4.199851791711143
+  },
+  "ssim_y": {
+    "mean": 0.7744344447194714,
+    "std": 0.11215250688765452
+  },
+  "lpips": {
+    "mean": 0.4098369524627924,
+    "std": 0.12940415579096623
+  },
+  "rse": {
+    "mean": 4.794941465169037,
+    "std": 0.5800743993559645
+  },
+  "rse_hf": {
+    "mean": 6.229165177805828,
+    "std": 0.7715634100619619
+  },
+  "rse_bias_hf": {
+    "mean": -6.229165177805828,
+    "std": 0.7715634100619619
+  },
+  "num_images": 100,
+  "num_expected": 100,
+  "failed_this_attempt": [],
+  "missing": [],
+  "complete": true
+}
+/usr/local/lib/python3.13/site-packages/torchvision/models/_utils.py:208: UserWarning: The parameter 'pretrained' is deprecated since 0.13 and may be removed in the future, please use 'weights' instead.
+  warnings.warn(
+/usr/local/lib/python3.13/site-packages/torchvision/models/_utils.py:223: UserWarning: Arguments other than a weight enum or `None` for 'weights' are deprecated since 0.13 and may be removed in the future. The current behavior is equivalent to passing `weights=AlexNet_Weights.IMAGENET1K_V1`. You can also use `weights=AlexNet_Weights.DEFAULT` to get the most up-to-date weights.
+  warnings.warn(msg)
+0 of 100 images already done; computing 100
+[1/100] 0801 psnr_y=31.3241 ssim_y=0.8745 lpips=0.2488 rse=1.6476 rse_hf=2.1912 rse_bias_hf=-2.1912  (38s)
+[2/100] 0802 psnr_y=37.5860 ssim_y=0.9240 lpips=0.1148 rse=1.3234 rse_hf=1.7591 rse_bias_hf=-1.7591  (72s)
+[3/100] 0803 psnr_y=44.0121 ssim_y=0.9839 lpips=0.0673 rse=0.3101 rse_hf=0.4112 rse_bias_hf=-0.4112  (111s)
+[4/100] 0804 psnr_y=29.4937 ssim_y=0.8299 lpips=0.2608 rse=1.5973 rse_hf=2.1267 rse_bias_hf=-2.1267  (143s)
+[5/100] 0805 psnr_y=29.9755 ssim_y=0.8030 lpips=0.4621 rse=3.1289 rse_hf=4.1638 rse_bias_hf=-4.1638  (185s)
+[6/100] 0806 psnr_y=31.2024 ssim_y=0.8960 lpips=0.1726 rse=0.9877 rse_hf=1.3089 rse_bias_hf=-1.3086  (222s)
+[7/100] 0807 psnr_y=21.9048 ssim_y=0.5623 lpips=0.4638 rse=1.7220 rse_hf=2.2772 rse_bias_hf=-2.2772  (250s)
+[8/100] 0808 psnr_y=28.4214 ssim_y=0.8294 lpips=0.2688 rse=1.7253 rse_hf=2.2895 rse_bias_hf=-2.2895  (286s)
+[9/100] 0809 psnr_y=34.0153 ssim_y=0.8847 lpips=0.2239 rse=1.9577 rse_hf=2.6021 rse_bias_hf=-2.6021  (321s)
+[10/100] 0810 psnr_y=28.1838 ssim_y=0.8121 lpips=0.3681 rse=2.5844 rse_hf=3.4313 rse_bias_hf=-3.4313  (365s)
+[11/100] 0811 psnr_y=30.3752 ssim_y=0.8149 lpips=0.3961 rse=2.5968 rse_hf=3.4535 rse_bias_hf=-3.4535  (401s)
+[12/100] 0812 psnr_y=29.9193 ssim_y=0.8508 lpips=0.2375 rse=0.7372 rse_hf=0.9804 rse_bias_hf=-0.9804  (445s)
+[13/100] 0813 psnr_y=33.1869 ssim_y=0.9035 lpips=0.2331 rse=1.4836 rse_hf=1.9731 rse_bias_hf=-1.9731  (485s)
+[14/100] 0814 psnr_y=30.5305 ssim_y=0.9244 lpips=0.1302 rse=0.9452 rse_hf=1.2530 rse_bias_hf=-1.2530  (521s)
+[15/100] 0815 psnr_y=37.0919 ssim_y=0.9406 lpips=0.1985 rse=1.8795 rse_hf=2.5011 rse_bias_hf=-2.5011  (558s)
+[16/100] 0816 psnr_y=33.2567 ssim_y=0.8661 lpips=0.2819 rse=1.5477 rse_hf=2.0554 rse_bias_hf=-2.0554  (596s)
+[17/100] 0817 psnr_y=34.2443 ssim_y=0.9078 lpips=0.2281 rse=1.4970 rse_hf=1.9908 rse_bias_hf=-1.9908  (638s)
+[18/100] 0818 psnr_y=30.8104 ssim_y=0.9210 lpips=0.1566 rse=1.3965 rse_hf=1.8558 rse_bias_hf=-1.8558  (681s)
+[19/100] 0819 psnr_y=30.0012 ssim_y=0.8506 lpips=0.2155 rse=1.2608 rse_hf=1.6765 rse_bias_hf=-1.6765  (717s)
+[20/100] 0820 psnr_y=27.2435 ssim_y=0.8449 lpips=0.1935 rse=0.9928 rse_hf=1.3202 rse_bias_hf=-1.3202  (752s)
+[21/100] 0821 psnr_y=34.5212 ssim_y=0.9474 lpips=0.0579 rse=0.2890 rse_hf=0.3835 rse_bias_hf=-0.3835  (791s)
+[22/100] 0822 psnr_y=32.5441 ssim_y=0.8951 lpips=0.1647 rse=1.8272 rse_hf=2.4307 rse_bias_hf=-2.4307  (835s)
+[23/100] 0823 psnr_y=27.8254 ssim_y=0.8487 lpips=0.2250 rse=1.3288 rse_hf=1.7639 rse_bias_hf=-1.7639  (870s)
+[24/100] 0824 psnr_y=30.5108 ssim_y=0.9114 lpips=0.1757 rse=0.9258 rse_hf=1.2292 rse_bias_hf=-1.2292  (903s)
+[25/100] 0825 psnr_y=29.3629 ssim_y=0.8527 lpips=0.2335 rse=0.9294 rse_hf=1.2341 rse_bias_hf=-1.2341  (942s)
+[26/100] 0826 psnr_y=25.8888 ssim_y=0.8009 lpips=0.2512 rse=1.3920 rse_hf=1.8480 rse_bias_hf=-1.8480  (986s)
+[27/100] 0827 psnr_y=35.6750 ssim_y=0.9106 lpips=0.3159 rse=0.8480 rse_hf=1.1265 rse_bias_hf=-1.1265  (1032s)
+[28/100] 0828 psnr_y=25.5163 ssim_y=0.9625 lpips=0.0296 rse=0.6774 rse_hf=0.9018 rse_bias_hf=-0.9018  (1072s)
+[29/100] 0829 psnr_y=27.9736 ssim_y=0.5821 lpips=0.5590 rse=2.0759 rse_hf=2.7634 rse_bias_hf=-2.7634  (1110s)
+[30/100] 0830 psnr_y=26.4050 ssim_y=0.7651 lpips=0.2932 rse=1.1944 rse_hf=1.5791 rse_bias_hf=-1.5791  (1129s)
+[31/100] 0831 psnr_y=32.5755 ssim_y=0.9111 lpips=0.1457 rse=0.6252 rse_hf=0.8299 rse_bias_hf=-0.8202  (1168s)
+[32/100] 0832 psnr_y=33.2038 ssim_y=0.9104 lpips=0.1524 rse=0.5605 rse_hf=0.7445 rse_bias_hf=-0.7445  (1207s)
+[33/100] 0833 psnr_y=36.3170 ssim_y=0.9284 lpips=0.3231 rse=0.9829 rse_hf=1.3084 rse_bias_hf=-1.3084  (1252s)
+[34/100] 0834 psnr_y=27.0462 ssim_y=0.8010 lpips=0.2603 rse=1.9076 rse_hf=2.5383 rse_bias_hf=-2.5383  (1290s)
+[35/100] 0835 psnr_y=24.4285 ssim_y=0.6307 lpips=0.5133 rse=2.8956 rse_hf=3.8488 rse_bias_hf=-3.8488  (1331s)
+[36/100] 0836 psnr_y=27.9846 ssim_y=0.8401 lpips=0.1757 rse=0.9422 rse_hf=1.2498 rse_bias_hf=-1.2498  (1371s)
+[37/100] 0837 psnr_y=28.1488 ssim_y=0.8627 lpips=0.1864 rse=0.9614 rse_hf=1.2770 rse_bias_hf=-1.2770  (1405s)
+[38/100] 0838 psnr_y=39.5303 ssim_y=0.9299 lpips=0.3771 rse=2.9821 rse_hf=3.9649 rse_bias_hf=-3.9649  (1444s)
+[39/100] 0839 psnr_y=30.4803 ssim_y=0.8374 lpips=0.2945 rse=2.4107 rse_hf=3.2072 rse_bias_hf=-3.2072  (1480s)
+[40/100] 0840 psnr_y=30.0314 ssim_y=0.8367 lpips=0.2925 rse=1.6608 rse_hf=2.2068 rse_bias_hf=-2.2068  (1516s)
+[41/100] 0841 psnr_y=30.1002 ssim_y=0.8883 lpips=0.1929 rse=1.5192 rse_hf=2.0154 rse_bias_hf=-2.0154  (1550s)
+[42/100] 0842 psnr_y=31.5895 ssim_y=0.8785 lpips=0.2149 rse=2.3189 rse_hf=3.0860 rse_bias_hf=-3.0860  (1584s)
+[43/100] 0843 psnr_y=43.9714 ssim_y=0.9858 lpips=0.0522 rse=0.7616 rse_hf=1.0140 rse_bias_hf=-1.0140  (1616s)
+[44/100] 0844 psnr_y=48.0347 ssim_y=0.9926 lpips=0.0284 rse=0.0286 rse_hf=0.0370 rse_bias_hf=-0.0365  (1647s)
+[45/100] 0845 psnr_y=27.0482 ssim_y=0.8360 lpips=0.2802 rse=0.8317 rse_hf=1.1037 rse_bias_hf=-1.1006  (1685s)
+[46/100] 0846 psnr_y=27.9200 ssim_y=0.8432 lpips=0.1816 rse=0.6545 rse_hf=0.8667 rse_bias_hf=-0.8667  (1723s)
+[47/100] 0847 psnr_y=30.0538 ssim_y=0.8663 lpips=0.1902 rse=1.3686 rse_hf=1.8211 rse_bias_hf=-1.8211  (1758s)
+[48/100] 0848 psnr_y=29.0240 ssim_y=0.7818 lpips=0.3388 rse=1.2038 rse_hf=1.6008 rse_bias_hf=-1.6008  (1798s)
+[49/100] 0849 psnr_y=24.2139 ssim_y=0.8079 lpips=0.2166 rse=0.7606 rse_hf=0.9973 rse_bias_hf=-0.9973  (1835s)
+[50/100] 0850 psnr_y=31.1098 ssim_y=0.8701 lpips=0.2207 rse=0.9101 rse_hf=1.2101 rse_bias_hf=-1.2101  (1873s)
+[51/100] 0851 psnr_y=30.3953 ssim_y=0.9048 lpips=0.1694 rse=0.9396 rse_hf=1.2445 rse_bias_hf=-1.2445  (1909s)
+[52/100] 0852 psnr_y=31.3584 ssim_y=0.8546 lpips=0.2516 rse=1.9274 rse_hf=2.5631 rse_bias_hf=-2.5631  (1939s)
+[53/100] 0853 psnr_y=36.8598 ssim_y=0.9565 lpips=0.1619 rse=1.1345 rse_hf=1.5102 rse_bias_hf=-1.5102  (1978s)
+[54/100] 0854 psnr_y=26.4378 ssim_y=0.7674 lpips=0.2862 rse=1.2072 rse_hf=1.5993 rse_bias_hf=-1.5993  (2005s)
+[55/100] 0855 psnr_y=30.9475 ssim_y=0.7905 lpips=0.4864 rse=2.0210 rse_hf=2.6864 rse_bias_hf=-2.6864  (2061s)
+[56/100] 0856 psnr_y=27.7833 ssim_y=0.7518 lpips=0.4035 rse=2.1872 rse_hf=2.9068 rse_bias_hf=-2.9068  (2097s)
+[57/100] 0857 psnr_y=36.4685 ssim_y=0.8348 lpips=0.6196 rse=1.8204 rse_hf=2.4245 rse_bias_hf=-2.4245  (2132s)
+[58/100] 0858 psnr_y=29.9950 ssim_y=0.8153 lpips=0.3225 rse=2.0443 rse_hf=2.7166 rse_bias_hf=-2.7166  (2167s)
+[59/100] 0859 psnr_y=27.0673 ssim_y=0.7350 lpips=0.3545 rse=1.7509 rse_hf=2.3255 rse_bias_hf=-2.3255  (2201s)
+[60/100] 0860 psnr_y=22.1158 ssim_y=0.6563 lpips=0.4200 rse=1.8738 rse_hf=2.4889 rse_bias_hf=-2.4889  (2241s)
+[61/100] 0861 psnr_y=24.7600 ssim_y=0.7999 lpips=0.2309 rse=1.1188 rse_hf=1.4839 rse_bias_hf=-1.4839  (2275s)
+[62/100] 0862 psnr_y=34.6530 ssim_y=0.8569 lpips=0.4189 rse=2.9990 rse_hf=3.9892 rse_bias_hf=-3.9892  (2307s)
+[63/100] 0863 psnr_y=34.7347 ssim_y=0.9162 lpips=0.1944 rse=2.7687 rse_hf=3.6836 rse_bias_hf=-3.6836  (2343s)
+[64/100] 0864 psnr_y=31.4973 ssim_y=0.8172 lpips=0.3345 rse=2.0047 rse_hf=2.6621 rse_bias_hf=-2.6621  (2378s)
+[65/100] 0865 psnr_y=28.8634 ssim_y=0.7904 lpips=0.3787 rse=1.7082 rse_hf=2.2698 rse_bias_hf=-2.2698  (2417s)
+[66/100] 0866 psnr_y=26.7583 ssim_y=0.8273 lpips=0.3042 rse=2.0793 rse_hf=2.7666 rse_bias_hf=-2.7666  (2452s)
+[67/100] 0867 psnr_y=30.2553 ssim_y=0.8868 lpips=0.1818 rse=1.2521 rse_hf=1.6656 rse_bias_hf=-1.6656  (2486s)
+[68/100] 0868 psnr_y=34.5649 ssim_y=0.9657 lpips=0.0496 rse=0.8744 rse_hf=1.1612 rse_bias_hf=-1.1612  (2518s)
+[69/100] 0869 psnr_y=25.3383 ssim_y=0.8168 lpips=0.2801 rse=1.7345 rse_hf=2.2994 rse_bias_hf=-2.2994  (2552s)
+[70/100] 0870 psnr_y=30.2652 ssim_y=0.8695 lpips=0.2771 rse=2.0214 rse_hf=2.6883 rse_bias_hf=-2.6883  (2595s)
+[71/100] 0871 psnr_y=34.3053 ssim_y=0.9236 lpips=0.1576 rse=1.1564 rse_hf=1.5386 rse_bias_hf=-1.5386  (2629s)
+[72/100] 0872 psnr_y=25.5677 ssim_y=0.7309 lpips=0.3561 rse=1.7297 rse_hf=2.2953 rse_bias_hf=-2.2953  (2663s)
+[73/100] 0873 psnr_y=25.8770 ssim_y=0.7781 lpips=0.2878 rse=1.4808 rse_hf=1.9673 rse_bias_hf=-1.9673  (2698s)
+[74/100] 0874 psnr_y=31.8787 ssim_y=0.8277 lpips=0.2847 rse=1.1253 rse_hf=1.4953 rse_bias_hf=-1.4953  (2732s)
+[75/100] 0875 psnr_y=25.8638 ssim_y=0.7072 lpips=0.3268 rse=1.0128 rse_hf=1.3417 rse_bias_hf=-1.3417  (2770s)
+[76/100] 0876 psnr_y=23.4538 ssim_y=0.6286 lpips=0.4537 rse=1.9520 rse_hf=2.5939 rse_bias_hf=-2.5939  (2804s)
+[77/100] 0877 psnr_y=42.5061 ssim_y=0.9786 lpips=0.0725 rse=0.5250 rse_hf=0.6975 rse_bias_hf=-0.6975  (2832s)
+[78/100] 0878 psnr_y=34.1717 ssim_y=0.9173 lpips=0.1962 rse=0.8351 rse_hf=1.1086 rse_bias_hf=-1.1086  (2876s)
+[79/100] 0879 psnr_y=29.2345 ssim_y=0.8927 lpips=0.1464 rse=1.0765 rse_hf=1.4305 rse_bias_hf=-1.4305  (2925s)
+[80/100] 0880 psnr_y=33.7842 ssim_y=0.9160 lpips=0.1640 rse=2.5317 rse_hf=3.3702 rse_bias_hf=-3.3702  (2961s)
+[81/100] 0881 psnr_y=27.8693 ssim_y=0.8066 lpips=0.2655 rse=1.7906 rse_hf=2.3765 rse_bias_hf=-2.3765  (2997s)
+[82/100] 0882 psnr_y=36.0280 ssim_y=0.9642 lpips=0.1121 rse=1.7449 rse_hf=2.3232 rse_bias_hf=-2.3232  (3034s)
+[83/100] 0883 psnr_y=28.5615 ssim_y=0.7939 lpips=0.2876 rse=1.8040 rse_hf=2.3977 rse_bias_hf=-2.3977  (3072s)
+[84/100] 0884 psnr_y=28.6399 ssim_y=0.8083 lpips=0.2741 rse=1.3169 rse_hf=1.7512 rse_bias_hf=-1.7512  (3109s)
+[85/100] 0885 psnr_y=24.8082 ssim_y=0.6665 lpips=0.4058 rse=1.7057 rse_hf=2.2606 rse_bias_hf=-2.2606  (3144s)
+[86/100] 0886 psnr_y=38.9959 ssim_y=0.9412 lpips=0.2917 rse=1.2797 rse_hf=1.7024 rse_bias_hf=-1.7024  (3179s)
+[87/100] 0887 psnr_y=26.4255 ssim_y=0.7759 lpips=0.2812 rse=0.9664 rse_hf=1.2810 rse_bias_hf=-1.2810  (3215s)
+[88/100] 0888 psnr_y=32.4876 ssim_y=0.9071 lpips=0.1799 rse=1.4710 rse_hf=1.9599 rse_bias_hf=-1.9599  (3251s)
+[89/100] 0889 psnr_y=33.2705 ssim_y=0.9297 lpips=0.1346 rse=0.9547 rse_hf=1.2702 rse_bias_hf=-1.2702  (3286s)
+[90/100] 0890 psnr_y=26.7600 ssim_y=0.7624 lpips=0.3124 rse=1.7390 rse_hf=2.3089 rse_bias_hf=-2.3089  (3321s)
+[91/100] 0891 psnr_y=29.1426 ssim_y=0.8694 lpips=0.1630 rse=0.6971 rse_hf=0.9274 rse_bias_hf=-0.9274  (3362s)
+[92/100] 0892 psnr_y=33.4522 ssim_y=0.9455 lpips=0.0922 rse=0.7910 rse_hf=1.0519 rse_bias_hf=-1.0519  (3394s)
+[93/100] 0893 psnr_y=35.1149 ssim_y=0.8550 lpips=0.4481 rse=1.4560 rse_hf=1.9393 rse_bias_hf=-1.9393  (3426s)
+[94/100] 0894 psnr_y=33.5381 ssim_y=0.9103 lpips=0.1810 rse=0.7316 rse_hf=0.9733 rse_bias_hf=-0.9733  (3460s)
+[95/100] 0895 psnr_y=21.8585 ssim_y=0.6025 lpips=0.4873 rse=2.0633 rse_hf=2.7388 rse_bias_hf=-2.7388  (3493s)
+[96/100] 0896 psnr_y=41.4907 ssim_y=0.9620 lpips=0.1526 rse=0.6494 rse_hf=0.8647 rse_bias_hf=-0.8647  (3528s)
+[97/100] 0897 psnr_y=23.4723 ssim_y=0.7385 lpips=0.3131 rse=2.1204 rse_hf=2.8166 rse_bias_hf=-2.8166  (3562s)
+[98/100] 0898 psnr_y=36.6912 ssim_y=0.9356 lpips=0.2451 rse=0.7377 rse_hf=0.9794 rse_bias_hf=-0.9794  (3598s)
+[99/100] 0899 psnr_y=34.1665 ssim_y=0.9360 lpips=0.0834 rse=0.3747 rse_hf=0.4983 rse_bias_hf=-0.4983  (3633s)
+[100/100] 0900 psnr_y=30.1014 ssim_y=0.8942 lpips=0.1628 rse=0.7127 rse_hf=0.9467 rse_bias_hf=-0.9467  (3662s)
+{
+  "psnr_y": {
+    "mean": 30.92451096540924,
+    "std": 4.904574029039537
+  },
+  "ssim_y": {
+    "mean": 0.8485922047530068,
+    "std": 0.09003822730723797
+  },
+  "lpips": {
+    "mean": 0.25310079179704187,
+    "std": 0.11871683112497042
+  },
+  "rse": {
+    "mean": 1.4309528850199025,
+    "std": 0.6518317144833237
+  },
+  "rse_hf": {
+    "mean": 1.9015095384147016,
+    "std": 0.8671905324873127
+  },
+  "rse_bias_hf": {
+    "mean": -1.901374819573796,
+    "std": 0.8673508352476297
+  },
+  "num_images": 100,
+  "num_expected": 100,
+  "failed_this_attempt": [],
+  "missing": [],
+  "complete": true
+}
+/usr/local/lib/python3.13/site-packages/torchvision/models/_utils.py:208: UserWarning: The parameter 'pretrained' is deprecated since 0.13 and may be removed in the future, please use 'weights' instead.
+  warnings.warn(
+/usr/local/lib/python3.13/site-packages/torchvision/models/_utils.py:223: UserWarning: Arguments other than a weight enum or `None` for 'weights' are deprecated since 0.13 and may be removed in the future. The current behavior is equivalent to passing `weights=AlexNet_Weights.IMAGENET1K_V1`. You can also use `weights=AlexNet_Weights.DEFAULT` to get the most up-to-date weights.
+  warnings.warn(msg)
+0 of 100 images already done; computing 100
+[1/100] 0801 psnr_y=31.2886 ssim_y=0.8738 lpips=0.2513 rse=1.6682 rse_hf=2.2188 rse_bias_hf=-2.2188  (38s)
+[2/100] 0802 psnr_y=37.5480 ssim_y=0.9236 lpips=0.1144 rse=1.2312 rse_hf=1.6361 rse_bias_hf=-1.6361  (72s)
+[3/100] 0803 psnr_y=43.8317 ssim_y=0.9837 lpips=0.0679 rse=0.2513 rse_hf=0.3323 rse_bias_hf=-0.3323  (110s)
+[4/100] 0804 psnr_y=29.2630 ssim_y=0.8265 lpips=0.2609 rse=1.5505 rse_hf=2.0645 rse_bias_hf=-2.0645  (140s)
+[5/100] 0805 psnr_y=29.9720 ssim_y=0.8029 lpips=0.4595 rse=3.0171 rse_hf=4.0141 rse_bias_hf=-4.0141  (179s)
+[6/100] 0806 psnr_y=31.0872 ssim_y=0.8946 lpips=0.1758 rse=1.1226 rse_hf=1.4905 rse_bias_hf=-1.4905  (215s)
+[7/100] 0807 psnr_y=21.8686 ssim_y=0.5594 lpips=0.4653 rse=1.6859 rse_hf=2.2290 rse_bias_hf=-2.2290  (243s)
+[8/100] 0808 psnr_y=28.3990 ssim_y=0.8284 lpips=0.2715 rse=1.7827 rse_hf=2.3668 rse_bias_hf=-2.3668  (278s)
+[9/100] 0809 psnr_y=33.9644 ssim_y=0.8839 lpips=0.2249 rse=2.0402 rse_hf=2.7124 rse_bias_hf=-2.7124  (314s)
+[10/100] 0810 psnr_y=28.1937 ssim_y=0.8124 lpips=0.3718 rse=2.7185 rse_hf=3.6106 rse_bias_hf=-3.6106  (353s)
+[11/100] 0811 psnr_y=30.3752 ssim_y=0.8144 lpips=0.3979 rse=2.6947 rse_hf=3.5847 rse_bias_hf=-3.5847  (385s)
+[12/100] 0812 psnr_y=29.7833 ssim_y=0.8488 lpips=0.2392 rse=0.6694 rse_hf=0.8903 rse_bias_hf=-0.8903  (422s)
+[13/100] 0813 psnr_y=33.1843 ssim_y=0.9033 lpips=0.2342 rse=1.5316 rse_hf=2.0372 rse_bias_hf=-2.0372  (457s)
+[14/100] 0814 psnr_y=30.5042 ssim_y=0.9234 lpips=0.1349 rse=1.1727 rse_hf=1.5579 rse_bias_hf=-1.5579  (490s)
+[15/100] 0815 psnr_y=37.0323 ssim_y=0.9402 lpips=0.1995 rse=1.8194 rse_hf=2.4216 rse_bias_hf=-2.4216  (527s)
+[16/100] 0816 psnr_y=33.2496 ssim_y=0.8660 lpips=0.2817 rse=1.5562 rse_hf=2.0670 rse_bias_hf=-2.0670  (562s)
+[17/100] 0817 psnr_y=34.2304 ssim_y=0.9075 lpips=0.2290 rse=1.5106 rse_hf=2.0090 rse_bias_hf=-2.0090  (602s)
+[18/100] 0818 psnr_y=30.7916 ssim_y=0.9208 lpips=0.1579 rse=1.3874 rse_hf=1.8443 rse_bias_hf=-1.8443  (643s)
+[19/100] 0819 psnr_y=29.9716 ssim_y=0.8496 lpips=0.2171 rse=1.2412 rse_hf=1.6506 rse_bias_hf=-1.6506  (674s)
+[20/100] 0820 psnr_y=27.1954 ssim_y=0.8441 lpips=0.1930 rse=0.8999 rse_hf=1.1962 rse_bias_hf=-1.1962  (706s)
+[21/100] 0821 psnr_y=34.4790 ssim_y=0.9472 lpips=0.0576 rse=0.2308 rse_hf=0.3058 rse_bias_hf=-0.3058  (743s)
+[22/100] 0822 psnr_y=32.4927 ssim_y=0.8943 lpips=0.1667 rse=1.8331 rse_hf=2.4388 rse_bias_hf=-2.4388  (783s)
+[23/100] 0823 psnr_y=27.8182 ssim_y=0.8477 lpips=0.2290 rse=1.4229 rse_hf=1.8902 rse_bias_hf=-1.8902  (819s)
+[24/100] 0824 psnr_y=30.4914 ssim_y=0.9113 lpips=0.1763 rse=0.9949 rse_hf=1.3216 rse_bias_hf=-1.3216  (855s)
+[25/100] 0825 psnr_y=29.2860 ssim_y=0.8518 lpips=0.2335 rse=0.9199 rse_hf=1.2214 rse_bias_hf=-1.2214  (892s)
+[26/100] 0826 psnr_y=25.8403 ssim_y=0.7996 lpips=0.2553 rse=1.4356 rse_hf=1.9046 rse_bias_hf=-1.9046  (934s)
+[27/100] 0827 psnr_y=35.6210 ssim_y=0.9107 lpips=0.3160 rse=0.9121 rse_hf=1.2103 rse_bias_hf=-1.2103  (974s)
+[28/100] 0828 psnr_y=25.1920 ssim_y=0.9608 lpips=0.0295 rse=0.6289 rse_hf=0.8378 rse_bias_hf=-0.8378  (1009s)
+[29/100] 0829 psnr_y=27.9674 ssim_y=0.5820 lpips=0.5588 rse=2.1597 rse_hf=2.8752 rse_bias_hf=-2.8752  (1047s)
+[30/100] 0830 psnr_y=26.3294 ssim_y=0.7627 lpips=0.2990 rse=1.2276 rse_hf=1.6233 rse_bias_hf=-1.6233  (1064s)
+[31/100] 0831 psnr_y=32.5610 ssim_y=0.9092 lpips=0.1485 rse=0.6504 rse_hf=0.8645 rse_bias_hf=-0.8645  (1099s)
+[32/100] 0832 psnr_y=33.1581 ssim_y=0.9097 lpips=0.1554 rse=0.6238 rse_hf=0.8292 rse_bias_hf=-0.8292  (1135s)
+[33/100] 0833 psnr_y=36.2623 ssim_y=0.9280 lpips=0.3223 rse=0.9808 rse_hf=1.3054 rse_bias_hf=-1.3054  (1176s)
+[34/100] 0834 psnr_y=27.0232 ssim_y=0.8000 lpips=0.2635 rse=1.8476 rse_hf=2.4585 rse_bias_hf=-2.4585  (1214s)
+[35/100] 0835 psnr_y=24.4311 ssim_y=0.6304 lpips=0.5096 rse=2.7197 rse_hf=3.6142 rse_bias_hf=-3.6142  (1260s)
+[36/100] 0836 psnr_y=27.9448 ssim_y=0.8381 lpips=0.1805 rse=0.9639 rse_hf=1.2789 rse_bias_hf=-1.2789  (1301s)
+[37/100] 0837 psnr_y=28.1010 ssim_y=0.8615 lpips=0.1868 rse=0.9843 rse_hf=1.3074 rse_bias_hf=-1.3074  (1337s)
+[38/100] 0838 psnr_y=39.5116 ssim_y=0.9297 lpips=0.3770 rse=2.9912 rse_hf=3.9767 rse_bias_hf=-3.9767  (1373s)
+[39/100] 0839 psnr_y=30.4575 ssim_y=0.8370 lpips=0.2981 rse=2.4751 rse_hf=3.2935 rse_bias_hf=-3.2935  (1406s)
+[40/100] 0840 psnr_y=30.0224 ssim_y=0.8366 lpips=0.2942 rse=1.7506 rse_hf=2.3268 rse_bias_hf=-2.3268  (1439s)
+[41/100] 0841 psnr_y=30.1092 ssim_y=0.8879 lpips=0.1951 rse=1.4846 rse_hf=1.9691 rse_bias_hf=-1.9691  (1475s)
+[42/100] 0842 psnr_y=31.5832 ssim_y=0.8784 lpips=0.2159 rse=2.3362 rse_hf=3.1091 rse_bias_hf=-3.1091  (1509s)
+[43/100] 0843 psnr_y=43.8591 ssim_y=0.9857 lpips=0.0523 rse=0.7727 rse_hf=1.0289 rse_bias_hf=-1.0289  (1542s)
+[44/100] 0844 psnr_y=48.0200 ssim_y=0.9926 lpips=0.0292 rse=0.0575 rse_hf=0.0756 rse_bias_hf=-0.0756  (1576s)
+[45/100] 0845 psnr_y=26.9034 ssim_y=0.8325 lpips=0.2886 rse=0.9724 rse_hf=1.2923 rse_bias_hf=-1.2893  (1610s)
+[46/100] 0846 psnr_y=27.8076 ssim_y=0.8420 lpips=0.1803 rse=0.6506 rse_hf=0.8617 rse_bias_hf=-0.8617  (1643s)
+[47/100] 0847 psnr_y=30.0461 ssim_y=0.8663 lpips=0.1906 rse=1.3542 rse_hf=1.8018 rse_bias_hf=-1.8018  (1677s)
+[48/100] 0848 psnr_y=28.9764 ssim_y=0.7811 lpips=0.3404 rse=1.2226 rse_hf=1.6258 rse_bias_hf=-1.6258  (1719s)
+[49/100] 0849 psnr_y=23.9945 ssim_y=0.8029 lpips=0.2137 rse=0.6647 rse_hf=0.8693 rse_bias_hf=-0.8691  (1754s)
+[50/100] 0850 psnr_y=31.0767 ssim_y=0.8695 lpips=0.2226 rse=0.9297 rse_hf=1.2362 rse_bias_hf=-1.2362  (1789s)
+[51/100] 0851 psnr_y=30.3842 ssim_y=0.9045 lpips=0.1708 rse=1.0137 rse_hf=1.3444 rse_bias_hf=-1.3444  (1824s)
+[52/100] 0852 psnr_y=31.2778 ssim_y=0.8526 lpips=0.2549 rse=1.9034 rse_hf=2.5311 rse_bias_hf=-2.5311  (1852s)
+[53/100] 0853 psnr_y=36.7627 ssim_y=0.9562 lpips=0.1630 rse=1.1173 rse_hf=1.4874 rse_bias_hf=-1.4874  (1888s)
+[54/100] 0854 psnr_y=26.4063 ssim_y=0.7665 lpips=0.2884 rse=1.2457 rse_hf=1.6516 rse_bias_hf=-1.6516  (1914s)
+[55/100] 0855 psnr_y=30.9581 ssim_y=0.7908 lpips=0.4851 rse=1.9726 rse_hf=2.6225 rse_bias_hf=-2.6225  (1970s)
+[56/100] 0856 psnr_y=27.7929 ssim_y=0.7527 lpips=0.4034 rse=1.9575 rse_hf=2.5992 rse_bias_hf=-2.5992  (2002s)
+[57/100] 0857 psnr_y=36.4716 ssim_y=0.8348 lpips=0.6197 rse=1.9029 rse_hf=2.5344 rse_bias_hf=-2.5344  (2037s)
+[58/100] 0858 psnr_y=29.9525 ssim_y=0.8138 lpips=0.3273 rse=2.0566 rse_hf=2.7327 rse_bias_hf=-2.7327  (2073s)
+[59/100] 0859 psnr_y=27.0405 ssim_y=0.7346 lpips=0.3623 rse=1.8208 rse_hf=2.4184 rse_bias_hf=-2.4184  (2108s)
+[60/100] 0860 psnr_y=22.0909 ssim_y=0.6531 lpips=0.4344 rse=1.8571 rse_hf=2.4669 rse_bias_hf=-2.4669  (2148s)
+[61/100] 0861 psnr_y=24.7233 ssim_y=0.7986 lpips=0.2358 rse=1.2105 rse_hf=1.6069 rse_bias_hf=-1.6069  (2183s)
+[62/100] 0862 psnr_y=34.6317 ssim_y=0.8566 lpips=0.4202 rse=3.0076 rse_hf=4.0013 rse_bias_hf=-4.0013  (2222s)
+[63/100] 0863 psnr_y=34.7240 ssim_y=0.9161 lpips=0.1958 rse=2.8138 rse_hf=3.7443 rse_bias_hf=-3.7443  (2263s)
+[64/100] 0864 psnr_y=31.4761 ssim_y=0.8167 lpips=0.3320 rse=1.9117 rse_hf=2.5380 rse_bias_hf=-2.5380  (2301s)
+[65/100] 0865 psnr_y=28.8511 ssim_y=0.7899 lpips=0.3852 rse=1.8233 rse_hf=2.4242 rse_bias_hf=-2.4242  (2342s)
+[66/100] 0866 psnr_y=26.7151 ssim_y=0.8253 lpips=0.3083 rse=2.1261 rse_hf=2.8289 rse_bias_hf=-2.8289  (2380s)
+[67/100] 0867 psnr_y=30.1471 ssim_y=0.8845 lpips=0.1846 rse=1.2556 rse_hf=1.6712 rse_bias_hf=-1.6712  (2416s)
+[68/100] 0868 psnr_y=34.5505 ssim_y=0.9655 lpips=0.0496 rse=0.8841 rse_hf=1.1733 rse_bias_hf=-1.1733  (2453s)
+[69/100] 0869 psnr_y=25.3122 ssim_y=0.8157 lpips=0.2831 rse=1.8038 rse_hf=2.3896 rse_bias_hf=-2.3896  (2487s)
+[70/100] 0870 psnr_y=30.2377 ssim_y=0.8687 lpips=0.2806 rse=2.1619 rse_hf=2.8760 rse_bias_hf=-2.8760  (2527s)
+[71/100] 0871 psnr_y=34.2626 ssim_y=0.9233 lpips=0.1578 rse=1.0939 rse_hf=1.4554 rse_bias_hf=-1.4554  (2560s)
+[72/100] 0872 psnr_y=25.5206 ssim_y=0.7297 lpips=0.3610 rse=1.7616 rse_hf=2.3374 rse_bias_hf=-2.3374  (2596s)
+[73/100] 0873 psnr_y=25.8361 ssim_y=0.7765 lpips=0.2933 rse=1.5715 rse_hf=2.0887 rse_bias_hf=-2.0887  (2633s)
+[74/100] 0874 psnr_y=31.8204 ssim_y=0.8267 lpips=0.2832 rse=1.0312 rse_hf=1.3700 rse_bias_hf=-1.3700  (2667s)
+[75/100] 0875 psnr_y=25.8827 ssim_y=0.7059 lpips=0.3370 rse=1.2511 rse_hf=1.6593 rse_bias_hf=-1.6593  (2706s)
+[76/100] 0876 psnr_y=23.4231 ssim_y=0.6259 lpips=0.4618 rse=1.9331 rse_hf=2.5698 rse_bias_hf=-2.5698  (2742s)
+[77/100] 0877 psnr_y=42.4793 ssim_y=0.9786 lpips=0.0722 rse=0.5441 rse_hf=0.7233 rse_bias_hf=-0.7233  (2771s)
+[78/100] 0878 psnr_y=34.1613 ssim_y=0.9173 lpips=0.1989 rse=0.8775 rse_hf=1.1654 rse_bias_hf=-1.1654  (2818s)
+[79/100] 0879 psnr_y=29.2166 ssim_y=0.8922 lpips=0.1488 rse=1.0824 rse_hf=1.4381 rse_bias_hf=-1.4381  (2872s)
+[80/100] 0880 psnr_y=33.7738 ssim_y=0.9157 lpips=0.1650 rse=2.6307 rse_hf=3.5022 rse_bias_hf=-3.5022  (2909s)
+[81/100] 0881 psnr_y=27.8106 ssim_y=0.8045 lpips=0.2731 rse=1.8555 rse_hf=2.4643 rse_bias_hf=-2.4643  (2941s)
+[82/100] 0882 psnr_y=36.0241 ssim_y=0.9642 lpips=0.1131 rse=1.7271 rse_hf=2.2995 rse_bias_hf=-2.2995  (2979s)
+[83/100] 0883 psnr_y=28.5330 ssim_y=0.7935 lpips=0.2841 rse=1.6139 rse_hf=2.1440 rse_bias_hf=-2.1440  (3019s)
+[84/100] 0884 psnr_y=28.5084 ssim_y=0.8051 lpips=0.2730 rse=1.2945 rse_hf=1.7206 rse_bias_hf=-1.7206  (3055s)
+[85/100] 0885 psnr_y=24.6514 ssim_y=0.6573 lpips=0.4159 rse=1.9166 rse_hf=2.5432 rse_bias_hf=-2.5432  (3091s)
+[86/100] 0886 psnr_y=38.9783 ssim_y=0.9411 lpips=0.2918 rse=1.2753 rse_hf=1.6964 rse_bias_hf=-1.6964  (3127s)
+[87/100] 0887 psnr_y=26.3829 ssim_y=0.7729 lpips=0.2883 rse=0.9913 rse_hf=1.3144 rse_bias_hf=-1.3144  (3162s)
+=== RESUME after background time limit ===
+/usr/local/lib/python3.13/site-packages/torchvision/models/_utils.py:208: UserWarning: The parameter 'pretrained' is deprecated since 0.13 and may be removed in the future, please use 'weights' instead.
+  warnings.warn(
+/usr/local/lib/python3.13/site-packages/torchvision/models/_utils.py:223: UserWarning: Arguments other than a weight enum or `None` for 'weights' are deprecated since 0.13 and may be removed in the future. The current behavior is equivalent to passing `weights=AlexNet_Weights.IMAGENET1K_V1`. You can also use `weights=AlexNet_Weights.DEFAULT` to get the most up-to-date weights.
+  warnings.warn(msg)
+100 of 100 images already done; computing 0
+{
+  "psnr_y": {
+    "mean": 28.104447000061864,
+    "std": 4.199851791711143
+  },
+  "ssim_y": {
+    "mean": 0.7744344447194714,
+    "std": 0.11215250688765452
+  },
+  "lpips": {
+    "mean": 0.4098369524627924,
+    "std": 0.12940415579096623
+  },
+  "rse": {
+    "mean": 4.794941465169037,
+    "std": 0.5800743993559645
+  },
+  "rse_hf": {
+    "mean": 6.229165177805828,
+    "std": 0.7715634100619619
+  },
+  "rse_bias_hf": {
+    "mean": -6.229165177805828,
+    "std": 0.7715634100619619
+  },
+  "num_images": 100,
+  "num_expected": 100,
+  "failed_this_attempt": [],
+  "missing": [],
+  "complete": true
+}
+/usr/local/lib/python3.13/site-packages/torchvision/models/_utils.py:208: UserWarning: The parameter 'pretrained' is deprecated since 0.13 and may be removed in the future, please use 'weights' instead.
+  warnings.warn(
+/usr/local/lib/python3.13/site-packages/torchvision/models/_utils.py:223: UserWarning: Arguments other than a weight enum or `None` for 'weights' are deprecated since 0.13 and may be removed in the future. The current behavior is equivalent to passing `weights=AlexNet_Weights.IMAGENET1K_V1`. You can also use `weights=AlexNet_Weights.DEFAULT` to get the most up-to-date weights.
+  warnings.warn(msg)
+100 of 100 images already done; computing 0
+{
+  "psnr_y": {
+    "mean": 30.92451096540924,
+    "std": 4.904574029039537
+  },
+  "ssim_y": {
+    "mean": 0.8485922047530068,
+    "std": 0.09003822730723797
+  },
+  "lpips": {
+    "mean": 0.25310079179704187,
+    "std": 0.11871683112497042
+  },
+  "rse": {
+    "mean": 1.4309528850199025,
+    "std": 0.6518317144833237
+  },
+  "rse_hf": {
+    "mean": 1.9015095384147016,
+    "std": 0.8671905324873127
+  },
+  "rse_bias_hf": {
+    "mean": -1.901374819573796,
+    "std": 0.8673508352476297
+  },
+  "num_images": 100,
+  "num_expected": 100,
+  "failed_this_attempt": [],
+  "missing": [],
+  "complete": true
+}
+/usr/local/lib/python3.13/site-packages/torchvision/models/_utils.py:208: UserWarning: The parameter 'pretrained' is deprecated since 0.13 and may be removed in the future, please use 'weights' instead.
+  warnings.warn(
+/usr/local/lib/python3.13/site-packages/torchvision/models/_utils.py:223: UserWarning: Arguments other than a weight enum or `None` for 'weights' are deprecated since 0.13 and may be removed in the future. The current behavior is equivalent to passing `weights=AlexNet_Weights.IMAGENET1K_V1`. You can also use `weights=AlexNet_Weights.DEFAULT` to get the most up-to-date weights.
+  warnings.warn(msg)
+87 of 100 images already done; computing 13
+[88/100] 0888 psnr_y=32.4625 ssim_y=0.9069 lpips=0.1795 rse=1.4582 rse_hf=1.9428 rse_bias_hf=-1.9428  (33s)
+[89/100] 0889 psnr_y=33.1762 ssim_y=0.9287 lpips=0.1381 rse=0.9587 rse_hf=1.2755 rse_bias_hf=-1.2755  (66s)
+[90/100] 0890 psnr_y=26.7309 ssim_y=0.7613 lpips=0.3163 rse=1.7645 rse_hf=2.3432 rse_bias_hf=-2.3432  (99s)
+[91/100] 0891 psnr_y=29.1235 ssim_y=0.8689 lpips=0.1641 rse=0.6519 rse_hf=0.8675 rse_bias_hf=-0.8675  (142s)
+[92/100] 0892 psnr_y=33.5085 ssim_y=0.9458 lpips=0.0922 rse=0.8211 rse_hf=1.0922 rse_bias_hf=-1.0922  (175s)
+[93/100] 0893 psnr_y=35.1112 ssim_y=0.8550 lpips=0.4476 rse=1.4675 rse_hf=1.9545 rse_bias_hf=-1.9545  (213s)
+[94/100] 0894 psnr_y=33.5339 ssim_y=0.9102 lpips=0.1865 rse=0.8665 rse_hf=1.1530 rse_bias_hf=-1.1530  (247s)
+[95/100] 0895 psnr_y=21.8502 ssim_y=0.6008 lpips=0.4898 rse=2.0479 rse_hf=2.7190 rse_bias_hf=-2.7190  (278s)
+[96/100] 0896 psnr_y=41.5002 ssim_y=0.9620 lpips=0.1532 rse=0.6628 rse_hf=0.8825 rse_bias_hf=-0.8825  (313s)
+[97/100] 0897 psnr_y=23.4441 ssim_y=0.7364 lpips=0.3246 rse=2.2568 rse_hf=2.9998 rse_bias_hf=-2.9998  (349s)
+[98/100] 0898 psnr_y=36.7021 ssim_y=0.9355 lpips=0.2471 rse=0.9013 rse_hf=1.1974 rse_bias_hf=-1.1974  (384s)
+[99/100] 0899 psnr_y=33.9603 ssim_y=0.9347 lpips=0.0855 rse=0.3619 rse_hf=0.4810 rse_bias_hf=-0.4810  (418s)
+[100/100] 0900 psnr_y=30.0671 ssim_y=0.8924 lpips=0.1646 rse=0.7701 rse_hf=1.0232 rse_bias_hf=-1.0232  (448s)
+{
+  "psnr_y": {
+    "mean": 30.880426007233638,
+    "std": 4.909131814312612
+  },
+  "ssim_y": {
+    "mean": 0.8476067076178776,
+    "std": 0.09060904295443162
+  },
+  "lpips": {
+    "mean": 0.2552515910193324,
+    "std": 0.11921429727880796
+  },
+  "rse": {
+    "mean": 1.4503597857627732,
+    "std": 0.6511239056430808
+  },
+  "rse_hf": {
+    "mean": 1.927536183811863,
+    "std": 0.8662537030354129
+  },
+  "rse_bias_hf": {
+    "mean": -1.9275039738234083,
+    "std": 0.8662784515792663
+  },
+  "num_images": 100,
+  "num_expected": 100,
+  "failed_this_attempt": [],
+  "missing": [],
+  "complete": true
+}
+psnr_y   RGB 30.9245  BGR 30.8804  diff +0.0441 (median +0.0279, min -0.0564, max +0.3244)  RGB better 90/100  p_t=1.5e-11
+ssim_y   RGB 0.8486  BGR 0.8476  diff +0.0010 (median +0.0006, min -0.0009, max +0.0092)  RGB better 91/100  p_t=2.4e-11
+lpips    RGB 0.2531  BGR 0.2553  diff -0.0022 (median -0.0015, min -0.0144, max +0.0037)  RGB better 76/100  p_t=5.9e-10
+rse      RGB 1.4310  BGR 1.4504  diff -0.0194 (median -0.0155, min -0.2384, max +0.2297)  RGB better 63/100  p_t=0.016
+rse_hf   RGB 1.9015  BGR 1.9275  diff -0.0260 (median -0.0206, min -0.3176, max +0.3076)  RGB better 63/100  p_t=0.016
+psnr_y   init 30.9245  bicubic 28.1044  diff +2.8201 (median +2.4665, min +0.7165, max +8.9568)  init better 100/100  p_t=2.6e-29
+ssim_y   init 0.8486  bicubic 0.7744  diff +0.0742 (median +0.0672, min +0.0064, max +0.2854)  init better 100/100  p_t=6e-31
+lpips    init 0.2531  bicubic 0.4098  diff -0.1567 (median -0.1569, min -0.3736, max -0.0272)  init better 100/100  p_t=4.1e-38
+rse      init 1.4310  bicubic 4.7949  diff -3.3640 (median -3.4042, min -5.3526, max -0.7515)  init better 100/100  p_t=9.4e-65
+rse_hf   init 1.9015  bicubic 6.2292  diff -4.3277 (median -4.3857, min -6.9739, max -0.8586)  init better 100/100  p_t=2e-63
+{"name": "0801", "best_shift": "0,0", "psnr_aligned": 31.333378498879462, "alignment_margin_db": 2.4976681548567825, "mean_diff_R": -0.009214674070221918, "mean_diff_G": 0.010849022499854755, "mean_diff_B": -0.009589551159692178, "chroma_ratio_init": 0.9598266387661084, "chroma_ratio_bicubic": 0.9190826292950849}
+{"name": "0802", "best_shift": "0,0", "psnr_aligned": 37.574229951593416, "alignment_margin_db": 3.6387717372030153, "mean_diff_R": -0.09811043148823728, "mean_diff_G": -0.054334403377865215, "mean_diff_B": -0.20134297819422642, "chroma_ratio_init": 1.0015195275537288, "chroma_ratio_bicubic": 0.9993160208739513}
+{"name": "0803", "best_shift": "0,0", "psnr_aligned": 43.981515534123226, "alignment_margin_db": 9.316141311516326, "mean_diff_R": 0.018103426266321776, "mean_diff_G": 0.023914930555548608, "mean_diff_B": -0.0040629467932973284, "chroma_ratio_init": 1.0002857698367447, "chroma_ratio_bicubic": 0.9994058935276728}
+{"name": "0804", "best_shift": "0,0", "psnr_aligned": 29.47735469595528, "alignment_margin_db": 2.588750949446151, "mean_diff_R": 0.08499346405230312, "mean_diff_G": 0.13278390522876293, "mean_diff_B": 0.09615767973858169, "chroma_ratio_init": 0.9936458293438166, "chroma_ratio_bicubic": 0.9701994679487871}
+{"name": "0805", "best_shift": "0,0", "psnr_aligned": 29.960406390655464, "alignment_margin_db": 1.4334964952702833, "mean_diff_R": 0.07443257250815805, "mean_diff_G": 0.10147441789214895, "mean_diff_B": 0.04212877859478681, "chroma_ratio_init": 0.9956979204153547, "chroma_ratio_bicubic": 0.9874595188160455}
+{"name": "0806", "best_shift": "0,0", "psnr_aligned": 31.177505158815315, "alignment_margin_db": 2.626878211782909, "mean_diff_R": -0.07913051651338776, "mean_diff_G": -0.029828214471621095, "mean_diff_B": -0.09043105442768251, "chroma_ratio_init": 0.9933617691494513, "chroma_ratio_bicubic": 0.9804262042057367}
+{"name": "0807", "best_shift": "0,0", "psnr_aligned": 21.897031213848763, "alignment_margin_db": 0.7749701977204708, "mean_diff_R": -1.1477619593936836, "mean_diff_G": -0.8249539354749089, "mean_diff_B": -1.1995606487275836, "chroma_ratio_init": 0.9930457050557804, "chroma_ratio_bicubic": 0.9705534983555543}
+{"name": "0808", "best_shift": "0,0", "psnr_aligned": 28.389448822495467, "alignment_margin_db": 1.2773267529716463, "mean_diff_R": -0.13065099196020213, "mean_diff_G": -0.11808194516744663, "mean_diff_B": -0.18365037017757402, "chroma_ratio_init": 0.9991798107694762, "chroma_ratio_bicubic": 0.9950884997620109}
+{"name": "0809", "best_shift": "0,0", "psnr_aligned": 34.01889390824299, "alignment_margin_db": 2.1672552597119505, "mean_diff_R": -0.03316415061598832, "mean_diff_G": 0.0003441494591953642, "mean_diff_B": -0.07007490311758602, "chroma_ratio_init": 1.0001499856552374, "chroma_ratio_bicubic": 0.9974315911754101}
+{"name": "0810", "best_shift": "0,0", "psnr_aligned": 28.14633454511246, "alignment_margin_db": 1.2502337166118451, "mean_diff_R": -0.10535130718953667, "mean_diff_G": -0.09452518637662877, "mean_diff_B": -0.1387296389910091, "chroma_ratio_init": 0.9994549815665351, "chroma_ratio_bicubic": 0.9948276967397914}
+{"name": "0811", "best_shift": "0,0", "psnr_aligned": 30.352549569202253, "alignment_margin_db": 1.1358224247356716, "mean_diff_R": -0.0602066342761276, "mean_diff_G": -0.03139207010238465, "mean_diff_B": -0.03577419168257023, "chroma_ratio_init": 0.995049377736417, "chroma_ratio_bicubic": 0.989439607012152}
+{"name": "0812", "best_shift": "0,0", "psnr_aligned": 29.917601418814513, "alignment_margin_db": 2.331066178764715, "mean_diff_R": -0.030031530841512222, "mean_diff_G": 0.005089613970582718, "mean_diff_B": -0.026009752859479818, "chroma_ratio_init": 0.9917943228401195, "chroma_ratio_bicubic": 0.9857799814291397}
+{"name": "0813", "best_shift": "0,0", "psnr_aligned": 33.1652876339714, "alignment_margin_db": 3.0162983547657127, "mean_diff_R": -0.04569705614485997, "mean_diff_G": -0.023631870781102293, "mean_diff_B": -0.030765496089145472, "chroma_ratio_init": 0.9992209806435715, "chroma_ratio_bicubic": 0.9951804927144617}
+{"name": "0814", "best_shift": "0,0", "psnr_aligned": 30.492769264086895, "alignment_margin_db": 2.3976506979214562, "mean_diff_R": -0.1307905315518525, "mean_diff_G": -0.12701247903291346, "mean_diff_B": -0.11082335589102854, "chroma_ratio_init": 0.9958955055372035, "chroma_ratio_bicubic": 0.9831321120020146}
+{"name": "0815", "best_shift": "0,0", "psnr_aligned": 37.09663187462968, "alignment_margin_db": 3.5149530892971512, "mean_diff_R": 0.007849644282501345, "mean_diff_G": 0.016995994563018257, "mean_diff_B": -0.007899892995538949, "chroma_ratio_init": 0.9947884116225528, "chroma_ratio_bicubic": 0.9838696034100164}
+{"name": "0816", "best_shift": "0,0", "psnr_aligned": 33.24237934102765, "alignment_margin_db": 2.028093417949904, "mean_diff_R": 0.06884724391233021, "mean_diff_G": 0.08604170281680013, "mean_diff_B": 0.04781219272369697, "chroma_ratio_init": 0.9978592871734558, "chroma_ratio_bicubic": 0.9940751375449999}
+{"name": "0817", "best_shift": "0,0", "psnr_aligned": 34.21620479693023, "alignment_margin_db": 2.4558684055662923, "mean_diff_R": -0.03199008118873792, "mean_diff_G": -0.021359592013880047, "mean_diff_B": -0.056176279105386584, "chroma_ratio_init": 0.9993053579330702, "chroma_ratio_bicubic": 0.9946130214823982}
+{"name": "0818", "best_shift": "0,0", "psnr_aligned": 30.794451917688534, "alignment_margin_db": 2.593614839418329, "mean_diff_R": -0.024035564746725413, "mean_diff_G": 0.0030059614991557737, "mean_diff_B": -0.04849877450982376, "chroma_ratio_init": 0.9910233395090229, "chroma_ratio_bicubic": 0.977479702505121}
+{"name": "0819", "best_shift": "0,0", "psnr_aligned": 30.00446534108164, "alignment_margin_db": 2.1840596106655, "mean_diff_R": -0.096371247614087, "mean_diff_G": -0.05750513332176865, "mean_diff_B": -0.16308057146162014, "chroma_ratio_init": 0.9919910000852727, "chroma_ratio_bicubic": 0.9761767688921772}
+{"name": "0820", "best_shift": "0,0", "psnr_aligned": 27.235260654063723, "alignment_margin_db": 3.5414282280039906, "mean_diff_R": -0.08256875759153104, "mean_diff_G": -0.10529129793508218, "mean_diff_B": -0.14778616461333627, "chroma_ratio_init": 0.9911906795731831, "chroma_ratio_bicubic": 0.9682459076205312}
+{"name": "0821", "best_shift": "0,0", "psnr_aligned": 34.533910754814315, "alignment_margin_db": 8.646098569260769, "mean_diff_R": 0.013833217652845065, "mean_diff_G": 0.10264619121984708, "mean_diff_B": -0.014883018103986956, "chroma_ratio_init": 0.9988651324100674, "chroma_ratio_bicubic": 0.9923910973080968}
+{"name": "0822", "best_shift": "0,0", "psnr_aligned": 32.52715505132228, "alignment_margin_db": 2.959069196521334, "mean_diff_R": -0.009408324733399809, "mean_diff_G": 0.003573885694635237, "mean_diff_B": -0.058919971497367385, "chroma_ratio_init": 1.000258739141587, "chroma_ratio_bicubic": 0.9966735374417646}
+{"name": "0823", "best_shift": "0,0", "psnr_aligned": 27.813409978272546, "alignment_margin_db": 1.8122431324157873, "mean_diff_R": -0.10992570704294735, "mean_diff_G": -0.025723840938240983, "mean_diff_B": -0.012335455989244792, "chroma_ratio_init": 0.9977708359471213, "chroma_ratio_bicubic": 0.9904291810336314}
+{"name": "0824", "best_shift": "0,0", "psnr_aligned": 30.501882144021852, "alignment_margin_db": 2.880690948038037, "mean_diff_R": -0.03803429926543345, "mean_diff_G": -0.03136387298282273, "mean_diff_B": -0.06191834403378493, "chroma_ratio_init": 0.9967495850083119, "chroma_ratio_bicubic": 0.9920125594243601}
+{"name": "0825", "best_shift": "0,0", "psnr_aligned": 29.334130098469377, "alignment_margin_db": 3.156426711287832, "mean_diff_R": 0.061340303082886294, "mean_diff_G": 0.053348950199548995, "mean_diff_B": 0.016028616461326806, "chroma_ratio_init": 0.9992274552878083, "chroma_ratio_bicubic": 0.9926990521049925}
+{"name": "0826", "best_shift": "0,0", "psnr_aligned": 25.85168389865855, "alignment_margin_db": 1.607650029572504, "mean_diff_R": 0.013971545649525297, "mean_diff_G": -0.024089179942819783, "mean_diff_B": -0.05947425194037237, "chroma_ratio_init": 1.0017882067260067, "chroma_ratio_bicubic": 0.989505708770882}
+{"name": "0827", "best_shift": "0,0", "psnr_aligned": 35.65320906562385, "alignment_margin_db": 2.2518387947605802, "mean_diff_R": -0.046369485294114554, "mean_diff_G": -0.05677083333333144, "mean_diff_B": -0.04994670394199119, "chroma_ratio_init": 0.9955164491785625, "chroma_ratio_bicubic": 0.9917120262259138}
+{"name": "0828", "best_shift": "0,0", "psnr_aligned": 25.499036703559113, "alignment_margin_db": 7.52379198089956, "mean_diff_R": 0.2592479322112311, "mean_diff_G": -0.08224955173810145, "mean_diff_B": 0.07795563653189674, "chroma_ratio_init": 0.9639938975175252, "chroma_ratio_bicubic": 0.8005888095410916}
+{"name": "0829", "best_shift": "0,0", "psnr_aligned": 27.97227914888054, "alignment_margin_db": 0.7958157687200291, "mean_diff_R": -0.26626973798369136, "mean_diff_G": -0.21367126496615185, "mean_diff_B": -0.28654455144889823, "chroma_ratio_init": 1.00068181278435, "chroma_ratio_bicubic": 0.9986384333398336}
+{"name": "0830", "best_shift": "0,0", "psnr_aligned": 26.371532095640728, "alignment_margin_db": 1.3085622428657473, "mean_diff_R": -0.014908328527496906, "mean_diff_G": -0.005176494617444405, "mean_diff_B": -0.1119635476739802, "chroma_ratio_init": 0.9875374603549868, "chroma_ratio_bicubic": 0.9763139183540798}
+{"name": "0831", "best_shift": "0,0", "psnr_aligned": 32.5642445258804, "alignment_margin_db": 3.7469216403326016, "mean_diff_R": -0.02040820753080652, "mean_diff_G": -0.03664468737346738, "mean_diff_B": -0.04721029267163601, "chroma_ratio_init": 1.0003565351954986, "chroma_ratio_bicubic": 0.9972431037176426}
+{"name": "0832", "best_shift": "0,0", "psnr_aligned": 33.21076956187419, "alignment_margin_db": 4.016815949541392, "mean_diff_R": -0.119218505986467, "mean_diff_G": -0.10181726820522385, "mean_diff_B": -0.15117741049222388, "chroma_ratio_init": 0.9945579088962476, "chroma_ratio_bicubic": 0.9774173231528378}
+{"name": "0833", "best_shift": "0,0", "psnr_aligned": 36.29465630613359, "alignment_margin_db": 1.6212443170338773, "mean_diff_R": 0.03321236763437696, "mean_diff_G": 0.06071686426508904, "mean_diff_B": 0.0332503673303961, "chroma_ratio_init": 0.9987288538072245, "chroma_ratio_bicubic": 0.9930235808137351}
+{"name": "0834", "best_shift": "0,0", "psnr_aligned": 27.042617666844478, "alignment_margin_db": 1.1705357300562085, "mean_diff_R": -0.07395381456416317, "mean_diff_G": -0.04840324772976601, "mean_diff_B": -0.18198746312685898, "chroma_ratio_init": 1.0012842705587948, "chroma_ratio_bicubic": 0.9930874899551944}
+{"name": "0835", "best_shift": "0,0", "psnr_aligned": 24.411517191520105, "alignment_margin_db": 0.7568407758755313, "mean_diff_R": -0.20900780682643472, "mean_diff_G": -0.045653594771238204, "mean_diff_B": -0.08882050351004978, "chroma_ratio_init": 0.9797923195874448, "chroma_ratio_bicubic": 0.9632672665076285}
+{"name": "0836", "best_shift": "0,0", "psnr_aligned": 27.96705873826889, "alignment_margin_db": 3.170853394267585, "mean_diff_R": 0.06528511795343661, "mean_diff_G": 0.03513135723039795, "mean_diff_B": 0.015830844056381466, "chroma_ratio_init": 0.9994263238542246, "chroma_ratio_bicubic": 0.9891242726501512}
+{"name": "0837", "best_shift": "0,0", "psnr_aligned": 28.129591000108668, "alignment_margin_db": 2.8519160799862213, "mean_diff_R": -0.11986703973624913, "mean_diff_G": -0.1674193128578878, "mean_diff_B": -0.2289577187807197, "chroma_ratio_init": 1.0012853531977863, "chroma_ratio_bicubic": 0.9921079232514053}
+{"name": "0838", "best_shift": "0,0", "psnr_aligned": 39.53167316854747, "alignment_margin_db": 1.6895400456915723, "mean_diff_R": 0.025838683556017372, "mean_diff_G": 0.0029563595349628713, "mean_diff_B": 0.015200777951292821, "chroma_ratio_init": 0.9999480605835235, "chroma_ratio_bicubic": 0.9994036548482255}
+{"name": "0839", "best_shift": "0,0", "psnr_aligned": 30.48045638062492, "alignment_margin_db": 1.0359303947399319, "mean_diff_R": 0.05411786395974616, "mean_diff_G": 0.030675574064432, "mean_diff_B": -0.021834331077563718, "chroma_ratio_init": 1.0015312606696583, "chroma_ratio_bicubic": 0.9994430721436709}
+{"name": "0840", "best_shift": "0,0", "psnr_aligned": 30.027067402299874, "alignment_margin_db": 1.9093258096394088, "mean_diff_R": -0.06267568974492121, "mean_diff_G": -0.0340407918329646, "mean_diff_B": -0.06164649488113838, "chroma_ratio_init": 0.9970144710122544, "chroma_ratio_bicubic": 0.9905964536310115}
+{"name": "0841", "best_shift": "0,0", "psnr_aligned": 30.06967607231394, "alignment_margin_db": 2.3794410587114783, "mean_diff_R": -0.06674872751459304, "mean_diff_G": -0.09096896870842386, "mean_diff_B": -0.09379591069465931, "chroma_ratio_init": 0.9938323342531872, "chroma_ratio_bicubic": 0.9835307480656802}
+{"name": "0842", "best_shift": "0,0", "psnr_aligned": 31.572773414267644, "alignment_margin_db": 2.0310339121546974, "mean_diff_R": -0.021902293365741343, "mean_diff_G": -0.01392503904216369, "mean_diff_B": -0.04115694950544935, "chroma_ratio_init": 0.9952336619128883, "chroma_ratio_bicubic": 0.9903015735308537}
+{"name": "0843", "best_shift": "0,0", "psnr_aligned": 43.928450929844836, "alignment_margin_db": 5.720937070547386, "mean_diff_R": -0.0016480854878864193, "mean_diff_G": 0.003478367748279254, "mean_diff_B": -0.0012005465903150991, "chroma_ratio_init": 0.9667115461634886, "chroma_ratio_bicubic": 0.9585508018061292}
+{"name": "0844", "best_shift": "0,0", "psnr_aligned": 48.01934469124348, "alignment_margin_db": 8.398793683863012, "mean_diff_R": 0.03740600960148299, "mean_diff_G": 0.04516310949156832, "mean_diff_B": 0.01223465787492728, "chroma_ratio_init": 0.99945384517727, "chroma_ratio_bicubic": 0.9989420657176358}
+{"name": "0845", "best_shift": "0,0", "psnr_aligned": 27.030758833408587, "alignment_margin_db": 3.4566272498571315, "mean_diff_R": -0.041434944184146616, "mean_diff_G": -0.010561990282837996, "mean_diff_B": -0.02903905662557804, "chroma_ratio_init": 0.9582252926172968, "chroma_ratio_bicubic": 0.9155149590504607}
+{"name": "0846", "best_shift": "0,0", "psnr_aligned": 27.886814289170957, "alignment_margin_db": 3.240875621893423, "mean_diff_R": 0.12318971448229377, "mean_diff_G": 0.15250472996217468, "mean_diff_B": 0.11682684038527213, "chroma_ratio_init": 0.9957410984614351, "chroma_ratio_bicubic": 0.990398064264304}
+{"name": "0847", "best_shift": "0,0", "psnr_aligned": 30.032521309950777, "alignment_margin_db": 3.437075982981785, "mean_diff_R": -0.0906248192492427, "mean_diff_G": -0.06482879287408139, "mean_diff_B": -0.10159096824570213, "chroma_ratio_init": 0.9830750076984919, "chroma_ratio_bicubic": 0.9578824298182845}
+{"name": "0848", "best_shift": "0,0", "psnr_aligned": 29.008161844872873, "alignment_margin_db": 2.6678087925091063, "mean_diff_R": -0.031343507455062536, "mean_diff_G": -0.07268018535539511, "mean_diff_B": -0.13432106566584423, "chroma_ratio_init": 1.0013030138332535, "chroma_ratio_bicubic": 0.9973700490611558}
+{"name": "0849", "best_shift": "0,0", "psnr_aligned": 24.206695248806067, "alignment_margin_db": 3.447239953847056, "mean_diff_R": 0.012939224362312984, "mean_diff_G": -0.04540314650934363, "mean_diff_B": -0.2902864538145593, "chroma_ratio_init": 1.0062413371352255, "chroma_ratio_bicubic": 0.9941777837239755}
+{"name": "0850", "best_shift": "0,0", "psnr_aligned": 31.078853715116036, "alignment_margin_db": 2.4041857481906383, "mean_diff_R": 0.002767294233322559, "mean_diff_G": 0.001136922320554845, "mean_diff_B": -0.03225822777488929, "chroma_ratio_init": 0.9985126421328169, "chroma_ratio_bicubic": 0.9856457640518128}
+{"name": "0851", "best_shift": "0,0", "psnr_aligned": 30.373728216106187, "alignment_margin_db": 2.3681472730547526, "mean_diff_R": -0.1994594712885167, "mean_diff_G": -0.15562667775444083, "mean_diff_B": -0.15771657621382928, "chroma_ratio_init": 1.0000485604222398, "chroma_ratio_bicubic": 0.9970236252023822}
+{"name": "0852", "best_shift": "0,0", "psnr_aligned": 31.324049086669156, "alignment_margin_db": 1.3563702422258572, "mean_diff_R": -0.41289913534858336, "mean_diff_G": -0.395272926879084, "mean_diff_B": -0.44019565291394347, "chroma_ratio_init": 0.9868425475163893, "chroma_ratio_bicubic": 0.9752913079107067}
+{"name": "0853", "best_shift": "0,0", "psnr_aligned": 36.82568072194667, "alignment_margin_db": 3.7232709109694184, "mean_diff_R": -0.025560688877320104, "mean_diff_G": -0.04789027705477622, "mean_diff_B": -0.047205231650181645, "chroma_ratio_init": 0.996726098137784, "chroma_ratio_bicubic": 0.990444741631453}
+{"name": "0854", "best_shift": "0,0", "psnr_aligned": 26.422446280789934, "alignment_margin_db": 1.8919420478441396, "mean_diff_R": 0.3238474884335858, "mean_diff_G": 0.20497769332453686, "mean_diff_B": 0.11100600352500578, "chroma_ratio_init": 1.0034690654263203, "chroma_ratio_bicubic": 0.9961474564858641}
+{"name": "0855", "best_shift": "0,0", "psnr_aligned": 30.92726447541846, "alignment_margin_db": 1.243302585397636, "mean_diff_R": 0.030316464821211753, "mean_diff_G": 0.04827133794694305, "mean_diff_B": 0.023448673587083135, "chroma_ratio_init": 0.9979798689667626, "chroma_ratio_bicubic": 0.9970114395346672}
+{"name": "0856", "best_shift": "0,0", "psnr_aligned": 27.78427263510391, "alignment_margin_db": 1.2147640049183295, "mean_diff_R": -0.6309817658626855, "mean_diff_G": -0.6570438573659558, "mean_diff_B": -0.6241327578228919, "chroma_ratio_init": 0.9365876728481751, "chroma_ratio_bicubic": 0.840904162786627}
+{"name": "0857", "best_shift": "0,0", "psnr_aligned": 36.468732383363204, "alignment_margin_db": 1.269269042191496, "mean_diff_R": 0.02735785698459381, "mean_diff_G": 0.04307598039216032, "mean_diff_B": 0.0070676858314016044, "chroma_ratio_init": 0.999402806592011, "chroma_ratio_bicubic": 0.998564127076303}
+{"name": "0858", "best_shift": "0,0", "psnr_aligned": 29.98750864806908, "alignment_margin_db": 1.614228258832135, "mean_diff_R": -0.3109990456359526, "mean_diff_G": -0.3824295795014123, "mean_diff_B": -0.44155640869917434, "chroma_ratio_init": 0.9970431085709005, "chroma_ratio_bicubic": 0.9911918039971886}
+{"name": "0859", "best_shift": "0,0", "psnr_aligned": 27.051149689941955, "alignment_margin_db": 1.2984947552834427, "mean_diff_R": 0.46045787784137815, "mean_diff_G": 0.43256261206548174, "mean_diff_B": 0.29558498178032266, "chroma_ratio_init": 1.0015624129565974, "chroma_ratio_bicubic": 0.9969818811630329}
+{"name": "0860", "best_shift": "0,0", "psnr_aligned": 22.10758256494145, "alignment_margin_db": 1.1186310284400633, "mean_diff_R": -0.46166321997549176, "mean_diff_G": -0.40080869587417567, "mean_diff_B": -0.7838436351103013, "chroma_ratio_init": 1.0046204184255332, "chroma_ratio_bicubic": 0.9900593239332373}
+{"name": "0861", "best_shift": "0,0", "psnr_aligned": 24.737648386086594, "alignment_margin_db": 2.1330101355850175, "mean_diff_R": -0.8748908265370972, "mean_diff_G": -0.8837425530684158, "mean_diff_B": -0.8348487477586843, "chroma_ratio_init": 0.9694472596170761, "chroma_ratio_bicubic": 0.9300906604165625}
+{"name": "0862", "best_shift": "0,0", "psnr_aligned": 34.622766423626125, "alignment_margin_db": 0.8019202989074188, "mean_diff_R": 0.03415249580658042, "mean_diff_G": 0.03376352015732209, "mean_diff_B": -0.001752197929306476, "chroma_ratio_init": 0.9999322489472167, "chroma_ratio_bicubic": 0.9996158845253227}
+{"name": "0863", "best_shift": "0,0", "psnr_aligned": 34.75955754279291, "alignment_margin_db": 1.5498093455486028, "mean_diff_R": -0.0018885620914943502, "mean_diff_G": 0.011925163398700533, "mean_diff_B": -0.027199019607849095, "chroma_ratio_init": 1.000242675536421, "chroma_ratio_bicubic": 0.9984961096244824}
+{"name": "0864", "best_shift": "0,0", "psnr_aligned": 31.48354636855761, "alignment_margin_db": 1.5499194277313606, "mean_diff_R": 0.025439224362301616, "mean_diff_G": 0.029515154144249323, "mean_diff_B": 0.0042107698536568705, "chroma_ratio_init": 0.992718531534753, "chroma_ratio_bicubic": 0.9864722001979178}
+{"name": "0865", "best_shift": "0,0", "psnr_aligned": 28.842660795488207, "alignment_margin_db": 1.2380408147675332, "mean_diff_R": 0.030175781250008527, "mean_diff_G": 0.05756421058006822, "mean_diff_B": 0.01686006433823195, "chroma_ratio_init": 0.9977080872273307, "chroma_ratio_bicubic": 0.9939978785188988}
+{"name": "0866", "best_shift": "0,0", "psnr_aligned": 26.781035068696074, "alignment_margin_db": 0.914292140005216, "mean_diff_R": -0.27142800335471406, "mean_diff_G": -0.2526060645497239, "mean_diff_B": -0.34518588408815276, "chroma_ratio_init": 0.990482168104069, "chroma_ratio_bicubic": 0.9831968991633188}
+{"name": "0867", "best_shift": "0,0", "psnr_aligned": 30.228053617551865, "alignment_margin_db": 2.979002703626321, "mean_diff_R": 0.08250079530337473, "mean_diff_G": 0.08224521371970184, "mean_diff_B": 0.04183729539013825, "chroma_ratio_init": 0.9987734422567065, "chroma_ratio_bicubic": 0.9894478161701796}
+{"name": "0868", "best_shift": "0,0", "psnr_aligned": 34.552042071339294, "alignment_margin_db": 3.3229250739558758, "mean_diff_R": 0.014918083752689881, "mean_diff_G": 0.018077968650572984, "mean_diff_B": 0.00988055989358827, "chroma_ratio_init": 0.9998044853093396, "chroma_ratio_bicubic": 0.9979864510508966}
+{"name": "0869", "best_shift": "0,0", "psnr_aligned": 25.29672412885362, "alignment_margin_db": 1.1208912250117393, "mean_diff_R": -0.2988966973219931, "mean_diff_G": -0.323906457863373, "mean_diff_B": -0.42811903522469663, "chroma_ratio_init": 1.003551840086698, "chroma_ratio_bicubic": 0.994582648338573}
+{"name": "0870", "best_shift": "0,0", "psnr_aligned": 30.254093916779617, "alignment_margin_db": 1.7557093463828402, "mean_diff_R": -0.08996127076785854, "mean_diff_G": -0.06560270418599146, "mean_diff_B": -0.1239834356134395, "chroma_ratio_init": 0.9992965862690957, "chroma_ratio_bicubic": 0.9961666927144134}
+{"name": "0871", "best_shift": "0,0", "psnr_aligned": 34.29930049507116, "alignment_margin_db": 2.8412083661240253, "mean_diff_R": 0.0387153681531629, "mean_diff_G": 0.04647246804326244, "mean_diff_B": 0.023513505697266623, "chroma_ratio_init": 0.9997565994418999, "chroma_ratio_bicubic": 0.99397237120498}
+{"name": "0872", "best_shift": "0,0", "psnr_aligned": 25.551113009228136, "alignment_margin_db": 1.750314584824391, "mean_diff_R": -0.033441060790096344, "mean_diff_G": -0.07366931285787359, "mean_diff_B": -0.17897687836196496, "chroma_ratio_init": 0.9998673670314879, "chroma_ratio_bicubic": 0.9899088115970485}
+{"name": "0873", "best_shift": "0,0", "psnr_aligned": 25.858902944949858, "alignment_margin_db": 1.4819227543266287, "mean_diff_R": -0.2516151888483904, "mean_diff_G": -0.22006911909306837, "mean_diff_B": -0.18549800451152976, "chroma_ratio_init": 0.9980291328763884, "chroma_ratio_bicubic": 0.9801762816890018}
+{"name": "0874", "best_shift": "0,0", "psnr_aligned": 31.8936970493288, "alignment_margin_db": 2.0887340472729328, "mean_diff_R": 0.16589666840187078, "mean_diff_G": 0.1778070594019141, "mean_diff_B": 0.13339261958471127, "chroma_ratio_init": 1.0002454757730925, "chroma_ratio_bicubic": 0.9989335000499312}
+{"name": "0875", "best_shift": "0,0", "psnr_aligned": 25.857018644387505, "alignment_margin_db": 1.9118381343747117, "mean_diff_R": -0.211284083946083, "mean_diff_G": -0.19682298049427516, "mean_diff_B": -0.3653990502450952, "chroma_ratio_init": 1.0026479889409723, "chroma_ratio_bicubic": 0.9900277310576595}
+{"name": "0876", "best_shift": "0,0", "psnr_aligned": 23.458794233631515, "alignment_margin_db": 0.8548493710692391, "mean_diff_R": -1.1331236624443335, "mean_diff_G": -1.1218636127017163, "mean_diff_B": -1.2059250101220442, "chroma_ratio_init": 0.9899172915947565, "chroma_ratio_bicubic": 0.9719922091642476}
+{"name": "0877", "best_shift": "0,0", "psnr_aligned": 42.50257903061859, "alignment_margin_db": 5.842678165430826, "mean_diff_R": -0.021209916258172257, "mean_diff_G": -0.03795615468409608, "mean_diff_B": -0.01945252927559693, "chroma_ratio_init": 0.9888951534535031, "chroma_ratio_bicubic": 0.9931534497685858}
+{"name": "0878", "best_shift": "0,0", "psnr_aligned": 34.1614133573827, "alignment_margin_db": 3.9546590454110095, "mean_diff_R": 0.0730572458868437, "mean_diff_G": 0.10610096912327549, "mean_diff_B": 0.08174104124407222, "chroma_ratio_init": 0.9889513034404215, "chroma_ratio_bicubic": 0.9764101944941803}
+{"name": "0879", "best_shift": "0,0", "psnr_aligned": 29.212938415339575, "alignment_margin_db": 2.3129250647924273, "mean_diff_R": -0.05183875900787882, "mean_diff_G": -0.039964335093003456, "mean_diff_B": -0.05329337397353129, "chroma_ratio_init": 0.9993328772735179, "chroma_ratio_bicubic": 0.9953923658527258}
+{"name": "0880", "best_shift": "0,0", "psnr_aligned": 33.75411283000942, "alignment_margin_db": 2.1313768862754934, "mean_diff_R": 0.04658814853374338, "mean_diff_G": 0.04814622013996939, "mean_diff_B": 0.026114509225521942, "chroma_ratio_init": 0.9984534613742883, "chroma_ratio_bicubic": 0.9963056700524356}
+{"name": "0881", "best_shift": "0,0", "psnr_aligned": 27.835919951767533, "alignment_margin_db": 1.164705443924369, "mean_diff_R": 0.1839297385621137, "mean_diff_G": 0.19694561157797352, "mean_diff_B": 0.13281668222845155, "chroma_ratio_init": 1.000577487392698, "chroma_ratio_bicubic": 0.9969237113311911}
+{"name": "0882", "best_shift": "0,0", "psnr_aligned": 35.98964664493482, "alignment_margin_db": 4.062816932989222, "mean_diff_R": -0.012315272716762138, "mean_diff_G": -0.00998720284573551, "mean_diff_B": 0.02619223205506671, "chroma_ratio_init": 0.9994563860446565, "chroma_ratio_bicubic": 0.9984237437830418}
+{"name": "0883", "best_shift": "0,0", "psnr_aligned": 28.544131434386276, "alignment_margin_db": 1.855748913603307, "mean_diff_R": -0.2988562091503155, "mean_diff_G": -0.28398870417731814, "mean_diff_B": -0.3393378800795688, "chroma_ratio_init": 0.9439598978898966, "chroma_ratio_bicubic": 0.9144195875143427}
+{"name": "0884", "best_shift": "0,0", "psnr_aligned": 28.625076117324134, "alignment_margin_db": 2.1864320912519517, "mean_diff_R": -0.0019322256926415093, "mean_diff_G": -0.01494302735842723, "mean_diff_B": -0.10853794320088639, "chroma_ratio_init": 1.000508643873143, "chroma_ratio_bicubic": 0.9955275330870829}
+{"name": "0885", "best_shift": "0,0", "psnr_aligned": 24.79183303448176, "alignment_margin_db": 1.4958766587247965, "mean_diff_R": -0.664094944762553, "mean_diff_G": -0.806085155301048, "mean_diff_B": -0.665881846839028, "chroma_ratio_init": 0.9924841094159523, "chroma_ratio_bicubic": 0.9874884443737055}
+{"name": "0886", "best_shift": "0,0", "psnr_aligned": 38.97152788247133, "alignment_margin_db": 3.4026652989730266, "mean_diff_R": 0.0017746110243592739, "mean_diff_G": 0.023991410723581907, "mean_diff_B": -0.0036685175545159154, "chroma_ratio_init": 0.9993657262369585, "chroma_ratio_bicubic": 0.9934614170096142}
+{"name": "0887", "best_shift": "0,0", "psnr_aligned": 26.41208365102245, "alignment_margin_db": 1.5497478995264409, "mean_diff_R": -0.32283605182486497, "mean_diff_G": -0.25182377523280763, "mean_diff_B": -0.2669703279541693, "chroma_ratio_init": 0.9967973711533467, "chroma_ratio_bicubic": 0.9934774836740801}
+{"name": "0888", "best_shift": "0,0", "psnr_aligned": 32.487694621914876, "alignment_margin_db": 3.418918904269134, "mean_diff_R": 0.02865803401007838, "mean_diff_G": 0.009434467002137126, "mean_diff_B": 0.023643646249070116, "chroma_ratio_init": 0.9990870053058045, "chroma_ratio_bicubic": 0.9971004110211281}
+{"name": "0889", "best_shift": "0,0", "psnr_aligned": 33.258216613552165, "alignment_margin_db": 4.636747255634916, "mean_diff_R": -0.024474738272886043, "mean_diff_G": 0.001695442188662355, "mean_diff_B": -0.11688501359245151, "chroma_ratio_init": 1.0014758111396873, "chroma_ratio_bicubic": 0.9953632280698519}
+{"name": "0890", "best_shift": "0,0", "psnr_aligned": 26.754561948310585, "alignment_margin_db": 0.8454566286041221, "mean_diff_R": -0.06203381206283609, "mean_diff_G": -0.0697690918472631, "mean_diff_B": -0.1347465886939574, "chroma_ratio_init": 0.998053249344896, "chroma_ratio_bicubic": 0.9929474125896667}
+{"name": "0891", "best_shift": "0,0", "psnr_aligned": 29.143672015980098, "alignment_margin_db": 3.6292653376173156, "mean_diff_R": 0.006578854563400682, "mean_diff_G": 0.05188378708797359, "mean_diff_B": 0.004216920581171735, "chroma_ratio_init": 0.997895066825397, "chroma_ratio_bicubic": 0.9887660472715676}
+{"name": "0892", "best_shift": "0,0", "psnr_aligned": 33.43183095020863, "alignment_margin_db": 3.6158260873659955, "mean_diff_R": -0.011807846191459248, "mean_diff_G": 0.06348688229184063, "mean_diff_B": 0.04418063954554441, "chroma_ratio_init": 0.999694103898205, "chroma_ratio_bicubic": 0.9921365490892348}
+{"name": "0893", "best_shift": "0,0", "psnr_aligned": 35.107906604110056, "alignment_margin_db": 2.563725413714735, "mean_diff_R": -0.07097937995257553, "mean_diff_G": -0.052610041066571966, "mean_diff_B": -0.0604246197003917, "chroma_ratio_init": 0.9968464197720694, "chroma_ratio_bicubic": 0.9927889240643644}
+{"name": "0894", "best_shift": "0,0", "psnr_aligned": 33.53052678887083, "alignment_margin_db": 3.0671258854083625, "mean_diff_R": 0.11918307883627222, "mean_diff_G": 0.13360192897218326, "mean_diff_B": 0.12332552490022408, "chroma_ratio_init": 1.0000406251023843, "chroma_ratio_bicubic": 0.9992025806698897}
+{"name": "0895", "best_shift": "0,0", "psnr_aligned": 21.876017483389777, "alignment_margin_db": 0.7365595118112402, "mean_diff_R": -0.41100955958707175, "mean_diff_G": -0.4412826033840389, "mean_diff_B": -0.7335074216602493, "chroma_ratio_init": 0.9942386977313801, "chroma_ratio_bicubic": 0.9613279821252101}
+{"name": "0896", "best_shift": "0,0", "psnr_aligned": 41.46732178740286, "alignment_margin_db": 7.283875834726679, "mean_diff_R": 0.023629186187747564, "mean_diff_G": 0.02398345768983745, "mean_diff_B": 0.005644484932616933, "chroma_ratio_init": 0.992850703369395, "chroma_ratio_bicubic": 0.9876483243916476}
+{"name": "0897", "best_shift": "0,0", "psnr_aligned": 23.463748075860444, "alignment_margin_db": 1.6243494276613966, "mean_diff_R": -0.33654540763673424, "mean_diff_G": -0.3597698801742837, "mean_diff_B": -0.5666283253067306, "chroma_ratio_init": 1.0002531978161395, "chroma_ratio_bicubic": 0.9913012496448746}
+{"name": "0898", "best_shift": "0,0", "psnr_aligned": 36.66041510066877, "alignment_margin_db": 3.6356657909135706, "mean_diff_R": 0.02386090867025814, "mean_diff_G": 0.0338557030481752, "mean_diff_B": 0.03420166001504299, "chroma_ratio_init": 0.9997931571790705, "chroma_ratio_bicubic": 0.9978766443197744}
+{"name": "0899", "best_shift": "0,0", "psnr_aligned": 34.14216155303872, "alignment_margin_db": 6.865104362094858, "mean_diff_R": -0.06424352189253568, "mean_diff_G": -0.010228685869634546, "mean_diff_B": -0.056656327722826916, "chroma_ratio_init": 1.0006380239679245, "chroma_ratio_bicubic": 0.99573036265997}
+{"name": "0900", "best_shift": "0,0", "psnr_aligned": 30.096339248185306, "alignment_margin_db": 4.026360915289899, "mean_diff_R": -0.12933219294662024, "mean_diff_G": -0.15285266884531268, "mean_diff_B": -0.2738353587962976, "chroma_ratio_init": 0.9993591024299784, "chroma_ratio_bicubic": 0.9940966992342702}
+{
+ "num_images": 100,
+ "num_expected": 100,
+ "complete": true,
+ "missing": [],
+ "aligned_best_count": 100,
+ "not_aligned": [],
+ "min_alignment_margin_db": 0.7365595118112402,
+ "max_abs_channel_mean_diff": 1.2059250101220442,
+ "mean_channel_mean_diff_RGB": [
+  -0.0844201374393934,
+  -0.0761670806535405,
+  -0.1263458351699993
+ ],
+ "chroma_ratio_init": {
+  "mean": 0.9945464223371117,
+  "min": 0.9365876728481751,
+  "max": 1.0062413371352255
+ },
+ "chroma_ratio_bicubic_mean": 0.9834573008991684,
+ "images_over_colour_threshold": [],
+ "images_under_chroma_threshold": [],
+ "thresholds": {
+  "max_abs_mean_diff": 2.0,
+  "min_chroma_ratio": 0.9
+ },
+ "per_image_csv_sha256": "d8a9b96c25e2dd95d50200511675d2f9b52bf036ad4046279f992a2a9616d482",
+ "checks": {
+  "alignment_all_images": true,
+  "colour_shift_within_threshold": true,
+  "no_colour_wash": true
+ },
+ "all_pass": true
+}
+PHASE 2 AUDIT RUNS COMPLETE
+driver exit=0

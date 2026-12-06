@@ -1,0 +1,77 @@
+=====================================================================
+  REMAINING TASKS - in the correct order
+  Status at handover: 2026-12-06
+=====================================================================
+
+Legend:  [x] done   [~] done but awaiting owner approval   [ ] not done
+
+
+A. PHASE 5 IMPLEMENTATION (code only; Stage 5 of the rebuild)
+---------------------------------------------------------------------
+  [x] Rebuild stages 1-3 (committed on phase5-rebuild): pilot config
+      validation, checkpoint/resume protection, run identity, records,
+      Stage-1 snapshot protection, pinned pretrained weights.
+  [x] Stage 4 (UNCOMMITTED): train.py enforces the approved pilot/smoke
+      settings; npy cache content check.
+  [x] Stage 5 Group 1 (UNCOMMITTED): D22/P2 documentation (docs/deviations.md).
+  [x] Stage 5 Group 2 (UNCOMMITTED): evidence capture and integrity
+      (pilot/evidence.py; logs protected inside checkpoints; validation
+      rerun after resume).
+  [~] Stage 5 Group 3 (UNCOMMITTED): pilot selection (pilot/selection.py),
+      evidence anchor branch logic, scripts/anchor_evidence.py, decision
+      records, 45 tests. Report delivered; WAITING FOR OWNER APPROVAL.
+  [ ] Group 4: lambda widening authorization (train.py checks a selection
+      decision before a widening run; canonical deterministic run IDs;
+      smoke lambda_f pin 0.005 in pilot/config.py).
+  [ ] Group 5: recovery authorization (--recovery-of the exact original
+      run; lr_df 2.5e-5; separate run folder; no second recovery).
+  [ ] Group 6: arm-correctness tests T1-T8.
+  [ ] Group 7: mutation tests M1-M10 (check the tests catch injected bugs).
+  [ ] Group 8: documentation (incl. Colab -> local checkpoint storage and
+      transfer procedure; run-folder path portability).
+  [ ] Group 9: full CPU test suite with the BSD100/Urban100 access monitor.
+  [ ] Group 10: final audit and final deliverable for the owner.
+  [ ] Commit all Phase 5 code as one frozen revision (owner decision:
+      before pilot Stage 1). Not done: owner instructed no commits yet.
+
+B. PILOT EXECUTION (GPU; each step needs EXPLICIT owner authorization)
+---------------------------------------------------------------------
+  [ ] Pilot Colab notebook / bundle built from the frozen commit.
+      (Does not exist on this branch.)
+  [ ] M8 smoke test: Stage 1 10 it + Stage 2 10 it, dual, lambda_f 0.005,
+      200 train images, 5 val images.                         NOT RUN
+  [ ] Pilot Stage 1: 2,000 iterations, 200 images.            NOT RUN
+  [ ] Pilot Stage 2: baseline; dual lambda_f 0.002/0.005/0.02;
+      spectral_loss lambda_fft 0.01/0.1/1.0; 4,000 iterations each. NOT RUN
+  [ ] Evidence anchoring of every completed run and decision.
+  [ ] Selection; widening runs (max 2 per arm) and recovery reruns only
+      as authorized by the decisions; until both arms are FINAL.
+  [ ] Measure speed (it/s) and memory for all three arms.
+
+C. FREEZE SETTINGS FOR THE MAIN RUNS
+---------------------------------------------------------------------
+  [ ] lambda_f                       PENDING
+  [ ] lambda_fft                     PENDING
+  [ ] main Stage 1 iterations        PENDING (placeholder 30000 in yaml)
+  [ ] main Stage 2 iterations (T2)   PENDING (>= 20000; placeholder 20000)
+  [ ] GPU budget re-estimate         PENDING (initial plan: 20 T4 GPU-hours)
+  [ ] deviations.md entry + owner approval
+
+D. MAIN TRAINING
+---------------------------------------------------------------------
+  [ ] Implement the "main" mode in train.py (not a mode yet) + tests.
+  [ ] Main Stage 1 (G + D_s from the frozen init, full DIV2K train).
+  [ ] Main Stage 2: baseline, spectral_loss, dual from the same snapshot.
+  [ ] Optional: second Stage-2 seed.
+
+E. FINAL EVALUATION AND REPORT
+---------------------------------------------------------------------
+  [ ] Evaluate the FINAL checkpoint of each arm + external ESRGAN row on
+      BSD100 and Urban100 (evaluate.py --test-set-ok), locked protocol.
+  [ ] Statistics per docs/analysis_plan.md: C1, C2, C3 on both test sets,
+      paired bootstrap 95% CI + Wilcoxon, Holm correction, non-inferiority
+      (LPIPS, PSNR, SSIM).
+  [ ] Secondary: LPIPS, PSNR, SSIM, RSE, RSE_bias_HF, Haar HF error;
+      2D spectra and image crops. FID: listed as "later" in README.md;
+      metrics.py says "FID is not implemented".
+  [ ] Final report with caveats (one run per arm, etc.).
