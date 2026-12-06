@@ -19,9 +19,10 @@ The models are built exactly as torchvision / lpips build them (same constructor
 random-number draws), then the verified weights are copied in: parameters, outputs and the global
 RNG state afterwards are identical to torchvision's / lpips' own loading (tests/test_p5_pretrained.py).
 
-Pin sources (2026-12-05): the cached files, a fresh download from the official URLs streamed into
-SHA-256 (identical), torchvision's 8-hex hash prefix in each file name, and alex.pth inside the
-official lpips-0.1.4 wheel from PyPI (identical).
+Provenance (docs/phase5_run_protection.md, section 5): the VGG-19 and AlexNet digests were
+CALCULATED from fresh downloads from the official URLs (no full checksum is published; only the
+8-hex prefix in the file name, which matches). The LPIPS alex.pth digest is VERIFIED against PyPI's
+published wheel digest and the wheel's RECORD entry.
 """
 import hashlib
 import importlib.metadata

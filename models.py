@@ -9,6 +9,8 @@ with strict key and shape checking.
 Phase 3: spatial PatchGAN D_s and spectral D_f (spectral_map -> CNN -> one logit per image),
 both with spectral norm, LeakyReLU(0.2), no batch norm.
 """
+import hashlib
+import io
 import re
 
 import torch
@@ -155,21 +157,42 @@ def extract_state_dict(obj) -> dict:
     return obj
 
 
-def load_verified_init(model: RRDBNet, path: str) -> dict:
-    """Strictly load an RRDB x4 checkpoint. Raises on ANY missing/unexpected key, shape or dtype
-    mismatch, or architecture-hyperparameter mismatch. Returns a verification report."""
-    sd = extract_state_dict(torch.load(path, map_location="cpu", weights_only=True))
+class InitCheckpointError(RuntimeError):
+    """Init checkpoint with the wrong hash, not plain weights, or the wrong architecture."""
+
+
+def load_verified_init(model: RRDBNet, path: str, expected_sha256: str = None) -> dict:
+    """Strictly load an RRDB x4 checkpoint. The file is read ONCE; those bytes are hashed, checked
+    against expected_sha256 (if given) BEFORE anything is deserialised, and the same bytes are loaded
+    with torch.load(weights_only=True) (no unrestricted fallback). A change to the file after this
+    read cannot reach the model. Raises on a hash mismatch, a non-plain file, or ANY missing /
+    unexpected key, shape or dtype mismatch, or architecture-hyperparameter mismatch. Returns a
+    verification report (including the SHA-256 of the bytes that were loaded)."""
+    with open(path, "rb") as f:
+        data = f.read()
+    sha = hashlib.sha256(data).hexdigest()
+    if expected_sha256 is not None and sha != expected_sha256:
+        raise InitCheckpointError(f"init checkpoint {path}: SHA-256 {sha} != expected {expected_sha256}; "
+                                  "nothing was loaded")
+    try:
+        obj = torch.load(io.BytesIO(data), map_location="cpu", weights_only=True)
+    except Exception as e:
+        raise InitCheckpointError(f"init checkpoint {path} cannot be loaded as plain weights "
+                                  f"(weights_only=True): {type(e).__name__}") from e
+    sd = extract_state_dict(obj)
+    if not isinstance(sd, dict) or not all(isinstance(k, str) and torch.is_tensor(v) for k, v in sd.items()):
+        raise InitCheckpointError(f"init checkpoint {path} is not a plain state dict of tensors")
     own = model.state_dict()
     missing = sorted(set(own) - set(sd))
     unexpected = sorted(set(sd) - set(own))
     shape_mismatch = sorted(k for k in set(own) & set(sd) if own[k].shape != sd[k].shape)
     non_fp32 = sorted(k for k, v in sd.items() if v.dtype != torch.float32)
     arch = infer_rrdb_arch(sd)
-    report = {"path": path, "num_tensors": len(sd), "num_params": int(sum(v.numel() for v in sd.values())),
+    report = {"path": path, "sha256": sha, "num_tensors": len(sd), "num_params": int(sum(v.numel() for v in sd.values())),
               "missing_keys": missing, "unexpected_keys": unexpected, "shape_mismatches": shape_mismatch,
               "non_fp32_tensors": non_fp32, "inferred_arch": arch}
     problems = missing or unexpected or shape_mismatch or non_fp32 or not arch["has_two_upconvs"]
     if problems:
-        raise RuntimeError(f"init checkpoint does not match RRDBNet: {report}")
+        raise InitCheckpointError(f"init checkpoint does not match RRDBNet: {report}")
     model.load_state_dict(sd, strict=True)
     return report

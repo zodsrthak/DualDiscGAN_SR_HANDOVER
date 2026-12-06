@@ -133,7 +133,7 @@ plain containers / values are unpickled, so a checkpoint can never run code when
 | finished-run check | same, and `final.pt` is only loaded once its hash matches `final.json` AND the record |
 | evaluation (`evaluate.Upscaler`) | `utils/checkpoint.load_checkpoint` |
 | Stage-1 snapshot, `final.pt` read-back | `pilot/snapshot.py`, `train.verify_written` (section 4) |
-| init checkpoint | `models.load_verified_init` (unchanged; already restricted) |
+| init checkpoint | `models.load_verified_init`: the file is read once; those bytes must hash to the init hash in the run identity (= the pinned `generator.init_sha256`) before they are deserialised, and exactly those bytes are loaded, so a file replaced after the identity was computed cannot reach the model (the run stops) |
 | VGG-19, LPIPS AlexNet backbone, LPIPS linear weights | `utils/pretrained.py` (below) |
 
 Tests use a checkpoint whose unpickling would create a marker file (shown to work with an
@@ -158,8 +158,14 @@ then moved into the cache; a wrong or failed download leaves nothing. A cached f
 hash is refused and left as it is. The models are built with the same constructors as torchvision /
 lpips use: parameters, outputs, LPIPS values and the global RNG state afterwards are bit-identical to
 the previous loading (tests), and peak CPU memory is unchanged for VGG-19 (+13 MB for LPIPS).
-Pin sources (2026-12-05): the cached files, a fresh download from the official URLs (identical),
-torchvision's hash prefix in the file names, and the official lpips-0.1.4 wheel from PyPI (identical).
+
+**Provenance of the pinned hashes** (checked 2026-12-05 / 2026-12-06):
+
+| File | Official source | Package / version | Full SHA-256 | How the digest was established | Remaining trust limitation |
+|---|---|---|---|---|---|
+| `vgg19-dcbb9e9d.pth` | `https://download.pytorch.org/models/vgg19-dcbb9e9d.pth` (torchvision `VGG19_Weights.IMAGENET1K_V1`) | torchvision 0.21.0 (weights URL as listed by that version) | `dcbb9e9dad569fff7a846263a77324fc34978fea2bfb039c012d710e1776ae44` | **Calculated** from a fresh download from the official URL (identical to the cached file). No full checksum is published; torchvision publishes only the 8-hex prefix `dcbb9e9d` in the file name, which matches | The full digest rests on download.pytorch.org at the time of download (and the TLS connection to it); the published prefix covers only 32 bits |
+| `alexnet-owt-7be5be79.pth` | `https://download.pytorch.org/models/alexnet-owt-7be5be79.pth` (torchvision `AlexNet_Weights.IMAGENET1K_V1`, LPIPS backbone) | torchvision 0.21.0; used by lpips 0.1.4 | `7be5be791159472b1fbf3c69796f7cb30dca7ad8466c2df70058c37116cdee02` | **Calculated** from a fresh download from the official URL (identical to the cached file); only the 8-hex prefix `7be5be79` is published, which matches | as for VGG-19 |
+| `lpips/weights/v0.1/alex.pth` | wheel `lpips-0.1.4-py3-none-any.whl` on PyPI (`files.pythonhosted.org`, uploaded 2021-08-25) | lpips 0.1.4 | `df73285e35b22355a2df87cdb6b70b343713b667eddbda73e1977e0c860835c0` | **Verified against published checksums:** the wheel's SHA-256 published by PyPI (`fd537af5828b69d2e6ffc0a397bd506dbc28ca183543617690844c08e102ec5e`) matches a fresh download; the wheel's `RECORD` lists this file with exactly this digest (base64 `33MoXjWy...`), as does the installed package's `RECORD` | Rests on PyPI's published digest and the package author's upload; the weights themselves are as published by the LPIPS authors |
 
 **Mid-run data checks.** The data component of the run identity (every training / validation image,
 the npy cache, the manifest rows) is hashed again:

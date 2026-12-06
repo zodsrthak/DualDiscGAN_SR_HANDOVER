@@ -295,7 +295,7 @@ def train(args, cfg):
 
 
 def _train(args, cfg):
-    from models import load_verified_init
+    from models import InitCheckpointError, load_verified_init
     from trainer import Trainer
 
     arm = "baseline" if args.stage == 1 else args.arm
@@ -390,10 +390,15 @@ def _train(args, cfg):
         print(f"resumed {ck} at stage iteration {start}" + (" (its validation is run again)" if pending_val else ""))
     elif args.stage == 1:
         init = cfg["generator"]["init_checkpoint"]
-        sha = sha256_file(init)
+        sha = identity["model"]["init_checkpoint_sha256"]    # hashed with the run identity
         if cfg["generator"].get("init_sha256") and sha != cfg["generator"]["init_sha256"]:
             raise RuntimeError(f"init checkpoint hash {sha} != pinned {cfg['generator']['init_sha256']}")
-        load_verified_init(trainer.G, init)
+        # one read: these bytes must still hash to the identity value, and exactly they are loaded
+        try:
+            load_verified_init(trainer.G, init, expected_sha256=sha)
+        except InitCheckpointError as e:
+            raise SystemExit(f"{e} (the file changed after the run identity was computed, or is not a "
+                             "plain RRDB checkpoint)")
         trainer.G.to(dev)
         start, offset = 0, 0
         extra.update(init_checkpoint=init, init_sha256=sha)
